@@ -311,6 +311,12 @@ class WorkflowRunRecoveryEventSummary(BaseModel):
     counts: RunRecoveryOutcomeCounts
 
 
+class WorkflowRecoveryEventSummary(BaseModel):
+    workflow_id: str
+    total: int
+    counts: RunRecoveryOutcomeCounts
+
+
 class RunStatusCounts(BaseModel):
     pending: int = 0
     running: int = 0

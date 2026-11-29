@@ -39,6 +39,7 @@ from app.schemas import (
     WorkflowLifecycleEventRead,
     WorkflowLifecycleEventSummary,
     WorkflowRead,
+    WorkflowRecoveryEventSummary,
     WorkflowRunPage,
     WorkflowRunRecoveryEventRead,
     WorkflowRunRecoveryEventSummary,
@@ -736,6 +737,60 @@ async def summarize_workflow_runs(
     return WorkflowRunSummary(
         workflow_id=workflow_id,
         total=sum(counts_by_status.values()),
+        counts=counts,
+    )
+
+
+@router.get(
+    "/workflows/{workflow_id}/recovery-events/summary",
+    response_model=WorkflowRecoveryEventSummary,
+)
+async def summarize_workflow_recovery_events(
+    workflow_id: str,
+    session: Session,
+    created_from: datetime | None = None,
+    created_before: datetime | None = None,
+) -> WorkflowRecoveryEventSummary:
+    time_range_error = "invalid_workflow_recovery_event_time_range"
+    created_from = _normalize_history_bound(created_from, "created_from", time_range_error)
+    created_before = _normalize_history_bound(created_before, "created_before", time_range_error)
+    _validate_history_range(
+        created_from,
+        created_before,
+        "created_from",
+        "created_before",
+        time_range_error,
+    )
+    if await session.get(Workflow, workflow_id) is None:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    conditions = [WorkflowRun.workflow_id == workflow_id]
+    if session.get_bind().dialect.name == "sqlite":
+        created_key = func.julianday(WorkflowRunRecoveryEvent.created_at)
+        if created_from is not None:
+            conditions.append(created_key >= func.julianday(created_from))
+        if created_before is not None:
+            conditions.append(created_key < func.julianday(created_before))
+    else:
+        if created_from is not None:
+            conditions.append(WorkflowRunRecoveryEvent.created_at >= created_from)
+        if created_before is not None:
+            conditions.append(WorkflowRunRecoveryEvent.created_at < created_before)
+
+    result = await session.execute(
+        select(WorkflowRunRecoveryEvent.outcome, func.count(WorkflowRunRecoveryEvent.id))
+        .join(WorkflowRun, WorkflowRunRecoveryEvent.run_id == WorkflowRun.id)
+        .where(*conditions)
+        .group_by(WorkflowRunRecoveryEvent.outcome)
+    )
+    counts_by_outcome = {outcome: count for outcome, count in result.all()}
+    counts = RunRecoveryOutcomeCounts(
+        requeued=counts_by_outcome.get(RunRecoveryOutcome.requeued, 0),
+        failed=counts_by_outcome.get(RunRecoveryOutcome.failed, 0),
+    )
+    return WorkflowRecoveryEventSummary(
+        workflow_id=workflow_id,
+        total=sum(counts_by_outcome.values()),
         counts=counts,
     )
 

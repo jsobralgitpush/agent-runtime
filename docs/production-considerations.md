@@ -53,6 +53,8 @@ recorded by the failed worker; clock skew can therefore affect incident-window m
 summaries reflect committed rows matching the optional exact worker and time bounds at query time;
 both recovery and lease-expiry windows remain operational selectors rather than a transactional
 snapshot shared with a later event-list request.
+Workflow-level recovery summaries have the same point-in-time limitation and join all matching
+runs and events; deployments should require bounded windows when unbounded workflow histories grow.
 
 ### DAG concurrency
 
