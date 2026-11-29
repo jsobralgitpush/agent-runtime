@@ -223,6 +223,9 @@ window over the actual lease deadline. Repeat filters and bounds while following
 Retrieve lightweight totals with `GET /v1/runs/<run-id>/recovery-events/summary`; the response
 always includes `total` plus explicit `requeued` and `failed` counts and accepts the same exact
 expired-worker, recovery-processing, and lease-expiry bounds.
+Aggregate recovery outcomes across every run of a workflow with
+`GET /v1/workflows/<workflow-id>/recovery-events/summary`; optional recovery-processing bounds keep
+incident totals scoped without materializing run or event histories.
 
 References support `${input.<key>}`, `${steps.<step-key>.output}`, and runtime context values:
 `${runtime.run_id}`, `${runtime.step_key}`, and `${runtime.operation_key}`. The operation key has the
@@ -414,6 +417,7 @@ across a worker crash and replay-safe recovery.
 | `GET` | `/v1/workflows/{id}/lifecycle-events/summary` | Count lifecycle transitions by action |
 | `GET` | `/v1/workflows/{id}/runs` | List and filter run history with cursor pagination |
 | `GET` | `/v1/workflows/{id}/runs/summary` | Count workflow runs by lifecycle status |
+| `GET` | `/v1/workflows/{id}/recovery-events/summary` | Count recovery outcomes across workflow runs |
 | `POST` | `/v1/workflows/{id}/runs` | Execute a run, or enqueue it with `Prefer: respond-async` |
 | `GET` | `/v1/runs/{id}` | Inspect a run and all step telemetry |
 | `GET` | `/v1/runs/{id}/recovery-events` | Filter immutable expired-lease recovery decisions |

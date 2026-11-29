@@ -15,6 +15,7 @@ from app.api import (
     restore_workflow,
     summarize_run_recovery_events,
     summarize_workflow_lifecycle_events,
+    summarize_workflow_recovery_events,
     summarize_workflows,
 )
 from app.config import Settings
@@ -1450,6 +1451,111 @@ async def test_summarize_workflow_runs_rejects_unknown_workflow(client: AsyncCli
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Workflow not found"}
+
+
+async def test_summarize_workflow_recovery_events_across_runs(
+    client: AsyncClient,
+) -> None:
+    workflow = await create_workflow(client)
+    empty_workflow = await create_workflow(client)
+    foreign_workflow = await create_workflow(client)
+    base_time = datetime(2026, 11, 29, tzinfo=UTC)
+
+    async with TestSession() as session:
+        first_run = WorkflowRun(workflow_id=workflow["id"], status=RunStatus.failed)
+        second_run = WorkflowRun(workflow_id=workflow["id"], status=RunStatus.pending)
+        foreign_run = WorkflowRun(workflow_id=foreign_workflow["id"], status=RunStatus.failed)
+        session.add_all([first_run, second_run, foreign_run])
+        await session.flush()
+        session.add_all(
+            [
+                WorkflowRunRecoveryEvent(
+                    run_id=first_run.id,
+                    outcome=RunRecoveryOutcome.requeued,
+                    expired_lease_owner="worker-a",
+                    lease_expired_at=base_time - timedelta(minutes=1),
+                    created_at=base_time,
+                ),
+                WorkflowRunRecoveryEvent(
+                    run_id=first_run.id,
+                    outcome=RunRecoveryOutcome.failed,
+                    expired_lease_owner="worker-b",
+                    lease_expired_at=base_time,
+                    created_at=base_time + timedelta(minutes=1),
+                ),
+                WorkflowRunRecoveryEvent(
+                    run_id=second_run.id,
+                    outcome=RunRecoveryOutcome.failed,
+                    expired_lease_owner="worker-c",
+                    lease_expired_at=base_time + timedelta(minutes=1),
+                    created_at=base_time + timedelta(minutes=2),
+                ),
+                WorkflowRunRecoveryEvent(
+                    run_id=foreign_run.id,
+                    outcome=RunRecoveryOutcome.requeued,
+                    expired_lease_owner="foreign-worker",
+                    lease_expired_at=base_time,
+                    created_at=base_time + timedelta(minutes=1),
+                ),
+            ]
+        )
+        await session.commit()
+
+    summary_url = f"/v1/workflows/{workflow['id']}/recovery-events/summary"
+    complete = await client.get(summary_url)
+    bounded = await client.get(
+        summary_url,
+        params={
+            "created_from": "2026-11-29T01:01:00+01:00",
+            "created_before": "2026-11-29T00:03:00Z",
+        },
+    )
+    empty = await client.get(f"/v1/workflows/{empty_workflow['id']}/recovery-events/summary")
+    missing = await client.get("/v1/workflows/not-found/recovery-events/summary")
+    reversed_range = await client.get(
+        summary_url,
+        params={
+            "created_from": "2026-11-29T00:03:00Z",
+            "created_before": "2026-11-29T00:01:00Z",
+        },
+    )
+    naive_bound = await client.get(
+        summary_url,
+        params={"created_from": "2026-11-29T00:01:00"},
+    )
+
+    assert complete.json() == {
+        "workflow_id": workflow["id"],
+        "total": 3,
+        "counts": {"requeued": 1, "failed": 2},
+    }
+    assert bounded.json() == {
+        "workflow_id": workflow["id"],
+        "total": 2,
+        "counts": {"requeued": 0, "failed": 2},
+    }
+    assert empty.json() == {
+        "workflow_id": empty_workflow["id"],
+        "total": 0,
+        "counts": {"requeued": 0, "failed": 0},
+    }
+    assert missing.status_code == 404
+    assert missing.json() == {"detail": "Workflow not found"}
+    assert reversed_range.status_code == 422
+    assert reversed_range.json() == {
+        "detail": {
+            "code": "invalid_workflow_recovery_event_time_range",
+            "reason": "created_from_must_precede_created_before",
+        }
+    }
+    assert naive_bound.status_code == 422
+    assert naive_bound.json() == {
+        "detail": {
+            "code": "invalid_workflow_recovery_event_time_range",
+            "reason": "timezone_required",
+            "field": "created_from",
+        }
+    }
 
 
 async def test_summarize_workflow_runs_filters_creation_time_range(
@@ -3191,10 +3297,21 @@ async def test_run_recovery_events_build_native_cursor_predicates(
             lease_expired_from=base_time,
             lease_expired_before=base_time + timedelta(minutes=1),
         )
+        workflow_summary = await summarize_workflow_recovery_events(
+            workflow["id"],
+            session,
+            created_from=base_time + timedelta(minutes=1),
+            created_before=base_time + timedelta(minutes=2),
+        )
 
     assert [event.outcome for event in result] == [RunRecoveryOutcome.failed]
     assert summary.model_dump(mode="json") == {
         "run_id": run.json()["id"],
+        "total": 1,
+        "counts": {"requeued": 0, "failed": 1},
+    }
+    assert workflow_summary.model_dump(mode="json") == {
+        "workflow_id": workflow["id"],
         "total": 1,
         "counts": {"requeued": 0, "failed": 1},
     }
