@@ -55,6 +55,7 @@ both recovery and lease-expiry windows remain operational selectors rather than 
 snapshot shared with a later event-list request.
 Workflow-level recovery summaries have the same point-in-time limitation and join all matching
 runs and events; deployments should require bounded windows when unbounded workflow histories grow.
+Exact worker filtering narrows operational labels but does not establish trusted attribution.
 
 ### DAG concurrency
 

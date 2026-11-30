@@ -379,8 +379,9 @@ execute one grouped count by outcome without loading event rows. Both outcome ke
 when a filtered window is empty.
 Workflow-level recovery summaries join immutable events to their parent runs and group outcomes
 across every run of one workflow. Optional recovery-time bounds use the same timezone-aware,
-half-open contract. Existing workflow-run and event-run indexes support the join; the response
-keeps explicit outcome zeroes without materializing runs or events.
+half-open contract, and an exact expired-owner predicate isolates one worker across runs. Existing
+workflow-run and event-run indexes support the join; the response keeps explicit outcome zeroes
+without materializing runs or events.
 
 Clearing ownership fences out the previous worker. Before persisting a step result, every leased
 worker locks the run row and verifies that its ownership and deadline are still valid, preventing a

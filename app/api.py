@@ -748,6 +748,7 @@ async def summarize_workflow_runs(
 async def summarize_workflow_recovery_events(
     workflow_id: str,
     session: Session,
+    expired_lease_owner: Annotated[str | None, Query(min_length=1, max_length=255)] = None,
     created_from: datetime | None = None,
     created_before: datetime | None = None,
 ) -> WorkflowRecoveryEventSummary:
@@ -765,6 +766,8 @@ async def summarize_workflow_recovery_events(
         raise HTTPException(status_code=404, detail="Workflow not found")
 
     conditions = [WorkflowRun.workflow_id == workflow_id]
+    if expired_lease_owner is not None:
+        conditions.append(WorkflowRunRecoveryEvent.expired_lease_owner == expired_lease_owner)
     if session.get_bind().dialect.name == "sqlite":
         created_key = func.julianday(WorkflowRunRecoveryEvent.created_at)
         if created_from is not None:
