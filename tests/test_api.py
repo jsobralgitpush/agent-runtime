@@ -1486,14 +1486,14 @@ async def test_summarize_workflow_recovery_events_across_runs(
                 WorkflowRunRecoveryEvent(
                     run_id=second_run.id,
                     outcome=RunRecoveryOutcome.failed,
-                    expired_lease_owner="worker-c",
+                    expired_lease_owner="worker-a",
                     lease_expired_at=base_time + timedelta(minutes=1),
                     created_at=base_time + timedelta(minutes=2),
                 ),
                 WorkflowRunRecoveryEvent(
                     run_id=foreign_run.id,
                     outcome=RunRecoveryOutcome.requeued,
-                    expired_lease_owner="foreign-worker",
+                    expired_lease_owner="worker-a",
                     lease_expired_at=base_time,
                     created_at=base_time + timedelta(minutes=1),
                 ),
@@ -1509,6 +1509,22 @@ async def test_summarize_workflow_recovery_events_across_runs(
             "created_from": "2026-11-29T01:01:00+01:00",
             "created_before": "2026-11-29T00:03:00Z",
         },
+    )
+    owner = await client.get(
+        summary_url,
+        params={"expired_lease_owner": "worker-a"},
+    )
+    bounded_owner = await client.get(
+        summary_url,
+        params={
+            "expired_lease_owner": "worker-a",
+            "created_from": "2026-11-29T00:01:00Z",
+            "created_before": "2026-11-29T00:03:00Z",
+        },
+    )
+    wrong_case = await client.get(
+        summary_url,
+        params={"expired_lease_owner": "Worker-A"},
     )
     empty = await client.get(f"/v1/workflows/{empty_workflow['id']}/recovery-events/summary")
     missing = await client.get("/v1/workflows/not-found/recovery-events/summary")
@@ -1534,6 +1550,21 @@ async def test_summarize_workflow_recovery_events_across_runs(
         "total": 2,
         "counts": {"requeued": 0, "failed": 2},
     }
+    assert owner.json() == {
+        "workflow_id": workflow["id"],
+        "total": 2,
+        "counts": {"requeued": 1, "failed": 1},
+    }
+    assert bounded_owner.json() == {
+        "workflow_id": workflow["id"],
+        "total": 1,
+        "counts": {"requeued": 0, "failed": 1},
+    }
+    assert wrong_case.json() == {
+        "workflow_id": workflow["id"],
+        "total": 0,
+        "counts": {"requeued": 0, "failed": 0},
+    }
     assert empty.json() == {
         "workflow_id": empty_workflow["id"],
         "total": 0,
@@ -1556,6 +1587,10 @@ async def test_summarize_workflow_recovery_events_across_runs(
             "field": "created_from",
         }
     }
+    assert (await client.get(summary_url, params={"expired_lease_owner": ""})).status_code == 422
+    assert (
+        await client.get(summary_url, params={"expired_lease_owner": "w" * 256})
+    ).status_code == 422
 
 
 async def test_summarize_workflow_runs_filters_creation_time_range(
@@ -3300,6 +3335,7 @@ async def test_run_recovery_events_build_native_cursor_predicates(
         workflow_summary = await summarize_workflow_recovery_events(
             workflow["id"],
             session,
+            expired_lease_owner="worker-b",
             created_from=base_time + timedelta(minutes=1),
             created_before=base_time + timedelta(minutes=2),
         )

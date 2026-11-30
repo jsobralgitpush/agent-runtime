@@ -225,7 +225,8 @@ always includes `total` plus explicit `requeued` and `failed` counts and accepts
 expired-worker, recovery-processing, and lease-expiry bounds.
 Aggregate recovery outcomes across every run of a workflow with
 `GET /v1/workflows/<workflow-id>/recovery-events/summary`; optional recovery-processing bounds keep
-incident totals scoped without materializing run or event histories.
+incident totals scoped without materializing run or event histories. Use
+`expired_lease_owner=<worker-id>` for an exact, case-sensitive worker aggregate.
 
 References support `${input.<key>}`, `${steps.<step-key>.output}`, and runtime context values:
 `${runtime.run_id}`, `${runtime.step_key}`, and `${runtime.operation_key}`. The operation key has the
