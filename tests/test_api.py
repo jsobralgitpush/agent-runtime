@@ -1522,6 +1522,27 @@ async def test_summarize_workflow_recovery_events_across_runs(
             "created_before": "2026-11-29T00:03:00Z",
         },
     )
+    lease_bounded = await client.get(
+        summary_url,
+        params={
+            "lease_expired_from": "2026-11-29T01:00:00+01:00",
+            "lease_expired_before": "2026-11-29T00:02:00Z",
+        },
+    )
+    lease_bounded_owner = await client.get(
+        summary_url,
+        params={
+            "expired_lease_owner": "worker-a",
+            "created_from": "2026-11-29T00:01:00Z",
+            "created_before": "2026-11-29T00:03:00Z",
+            "lease_expired_from": "2026-11-29T00:00:00Z",
+            "lease_expired_before": "2026-11-29T00:02:00Z",
+        },
+    )
+    empty_lease_window = await client.get(
+        summary_url,
+        params={"lease_expired_from": "2026-11-29T00:10:00Z"},
+    )
     wrong_case = await client.get(
         summary_url,
         params={"expired_lease_owner": "Worker-A"},
@@ -1538,6 +1559,17 @@ async def test_summarize_workflow_recovery_events_across_runs(
     naive_bound = await client.get(
         summary_url,
         params={"created_from": "2026-11-29T00:01:00"},
+    )
+    reversed_lease_range = await client.get(
+        summary_url,
+        params={
+            "lease_expired_from": "2026-11-29T00:02:00Z",
+            "lease_expired_before": "2026-11-29T00:01:00Z",
+        },
+    )
+    naive_lease_bound = await client.get(
+        summary_url,
+        params={"lease_expired_from": "2026-11-29T00:01:00"},
     )
 
     assert complete.json() == {
@@ -1559,6 +1591,21 @@ async def test_summarize_workflow_recovery_events_across_runs(
         "workflow_id": workflow["id"],
         "total": 1,
         "counts": {"requeued": 0, "failed": 1},
+    }
+    assert lease_bounded.json() == {
+        "workflow_id": workflow["id"],
+        "total": 2,
+        "counts": {"requeued": 0, "failed": 2},
+    }
+    assert lease_bounded_owner.json() == {
+        "workflow_id": workflow["id"],
+        "total": 1,
+        "counts": {"requeued": 0, "failed": 1},
+    }
+    assert empty_lease_window.json() == {
+        "workflow_id": workflow["id"],
+        "total": 0,
+        "counts": {"requeued": 0, "failed": 0},
     }
     assert wrong_case.json() == {
         "workflow_id": workflow["id"],
@@ -1585,6 +1632,21 @@ async def test_summarize_workflow_recovery_events_across_runs(
             "code": "invalid_workflow_recovery_event_time_range",
             "reason": "timezone_required",
             "field": "created_from",
+        }
+    }
+    assert reversed_lease_range.status_code == 422
+    assert reversed_lease_range.json() == {
+        "detail": {
+            "code": "invalid_workflow_recovery_event_lease_expiry_range",
+            "reason": "lease_expired_from_must_precede_lease_expired_before",
+        }
+    }
+    assert naive_lease_bound.status_code == 422
+    assert naive_lease_bound.json() == {
+        "detail": {
+            "code": "invalid_workflow_recovery_event_lease_expiry_range",
+            "reason": "timezone_required",
+            "field": "lease_expired_from",
         }
     }
     assert (await client.get(summary_url, params={"expired_lease_owner": ""})).status_code == 422
@@ -3338,6 +3400,8 @@ async def test_run_recovery_events_build_native_cursor_predicates(
             expired_lease_owner="worker-b",
             created_from=base_time + timedelta(minutes=1),
             created_before=base_time + timedelta(minutes=2),
+            lease_expired_from=base_time,
+            lease_expired_before=base_time + timedelta(minutes=1),
         )
 
     assert [event.outcome for event in result] == [RunRecoveryOutcome.failed]
