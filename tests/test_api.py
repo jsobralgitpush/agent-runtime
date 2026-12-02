@@ -11,6 +11,7 @@ from app.api import (
     archive_workflow,
     list_run_recovery_events,
     list_workflow_lifecycle_events,
+    list_workflow_recovery_events,
     list_workflows,
     restore_workflow,
     summarize_run_recovery_events,
@@ -1451,6 +1452,81 @@ async def test_summarize_workflow_runs_rejects_unknown_workflow(client: AsyncCli
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Workflow not found"}
+
+
+async def test_list_workflow_recovery_events_across_runs(client: AsyncClient) -> None:
+    workflow = await create_workflow(client)
+    empty_workflow = await create_workflow(client)
+    foreign_workflow = await create_workflow(client)
+    base_time = datetime(2026, 12, 2, tzinfo=UTC)
+
+    async with TestSession() as session:
+        first_run = WorkflowRun(workflow_id=workflow["id"], status=RunStatus.failed)
+        second_run = WorkflowRun(workflow_id=workflow["id"], status=RunStatus.pending)
+        foreign_run = WorkflowRun(workflow_id=foreign_workflow["id"], status=RunStatus.failed)
+        session.add_all([first_run, second_run, foreign_run])
+        await session.flush()
+        session.add_all(
+            [
+                WorkflowRunRecoveryEvent(
+                    id="00000000-0000-0000-0000-000000000002",
+                    run_id=second_run.id,
+                    outcome=RunRecoveryOutcome.failed,
+                    expired_lease_owner="worker-b",
+                    lease_expired_at=base_time - timedelta(minutes=1),
+                    created_at=base_time,
+                ),
+                WorkflowRunRecoveryEvent(
+                    id="00000000-0000-0000-0000-000000000001",
+                    run_id=first_run.id,
+                    outcome=RunRecoveryOutcome.requeued,
+                    expired_lease_owner="worker-a",
+                    lease_expired_at=base_time - timedelta(minutes=2),
+                    created_at=base_time,
+                ),
+                WorkflowRunRecoveryEvent(
+                    id="00000000-0000-0000-0000-000000000003",
+                    run_id=first_run.id,
+                    outcome=RunRecoveryOutcome.failed,
+                    expired_lease_owner=None,
+                    lease_expired_at=base_time,
+                    created_at=base_time + timedelta(minutes=1),
+                ),
+                WorkflowRunRecoveryEvent(
+                    id="00000000-0000-0000-0000-000000000000",
+                    run_id=foreign_run.id,
+                    outcome=RunRecoveryOutcome.requeued,
+                    expired_lease_owner="foreign-worker",
+                    lease_expired_at=base_time - timedelta(minutes=3),
+                    created_at=base_time - timedelta(minutes=1),
+                ),
+            ]
+        )
+        await session.commit()
+
+    response = await client.get(f"/v1/workflows/{workflow['id']}/recovery-events")
+    empty = await client.get(f"/v1/workflows/{empty_workflow['id']}/recovery-events")
+    missing = await client.get("/v1/workflows/not-found/recovery-events")
+
+    assert response.status_code == 200
+    assert [event["id"] for event in response.json()] == [
+        "00000000-0000-0000-0000-000000000001",
+        "00000000-0000-0000-0000-000000000002",
+        "00000000-0000-0000-0000-000000000003",
+    ]
+    assert [event["run_id"] for event in response.json()] == [
+        first_run.id,
+        second_run.id,
+        first_run.id,
+    ]
+    assert [event["outcome"] for event in response.json()] == [
+        "requeued",
+        "failed",
+        "failed",
+    ]
+    assert empty.json() == []
+    assert missing.status_code == 404
+    assert missing.json() == {"detail": "Workflow not found"}
 
 
 async def test_summarize_workflow_recovery_events_across_runs(
@@ -3403,6 +3479,7 @@ async def test_run_recovery_events_build_native_cursor_predicates(
             lease_expired_from=base_time,
             lease_expired_before=base_time + timedelta(minutes=1),
         )
+        workflow_events = await list_workflow_recovery_events(workflow["id"], session)
 
     assert [event.outcome for event in result] == [RunRecoveryOutcome.failed]
     assert summary.model_dump(mode="json") == {
@@ -3415,6 +3492,10 @@ async def test_run_recovery_events_build_native_cursor_predicates(
         "total": 1,
         "counts": {"requeued": 0, "failed": 1},
     }
+    assert [event.outcome for event in workflow_events] == [
+        RunRecoveryOutcome.requeued,
+        RunRecoveryOutcome.failed,
+    ]
 
 
 async def test_worker_reports_when_queue_is_empty() -> None:
