@@ -742,6 +742,35 @@ async def summarize_workflow_runs(
 
 
 @router.get(
+    "/workflows/{workflow_id}/recovery-events",
+    response_model=list[WorkflowRunRecoveryEventRead],
+)
+async def list_workflow_recovery_events(
+    workflow_id: str,
+    session: Session,
+) -> list[WorkflowRunRecoveryEvent]:
+    if await session.get(Workflow, workflow_id) is None:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    query = (
+        select(WorkflowRunRecoveryEvent)
+        .join(WorkflowRun, WorkflowRunRecoveryEvent.run_id == WorkflowRun.id)
+        .where(WorkflowRun.workflow_id == workflow_id)
+    )
+    if session.get_bind().dialect.name == "sqlite":
+        query = query.order_by(
+            func.julianday(WorkflowRunRecoveryEvent.created_at),
+            WorkflowRunRecoveryEvent.id,
+        )
+    else:
+        query = query.order_by(
+            WorkflowRunRecoveryEvent.created_at,
+            WorkflowRunRecoveryEvent.id,
+        )
+    return list(await session.scalars(query))
+
+
+@router.get(
     "/workflows/{workflow_id}/recovery-events/summary",
     response_model=WorkflowRecoveryEventSummary,
 )

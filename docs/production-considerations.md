@@ -58,6 +58,8 @@ runs and events; deployments should require bounded windows when unbounded workf
 Exact worker filtering narrows operational labels but does not establish trusted attribution.
 Workflow-level lease-expiry bounds remain diagnostic selectors rather than retention controls or
 proof of failure during a trusted clock interval; stored deadlines can reflect worker clock skew.
+Workflow-level recovery history is initially unbounded and should be protected from workflows with
+uncontrolled event growth until explicit pagination and filtering are added.
 
 ### DAG concurrency
 
