@@ -58,8 +58,9 @@ runs and events; deployments should require bounded windows when unbounded workf
 Exact worker filtering narrows operational labels but does not establish trusted attribution.
 Workflow-level lease-expiry bounds remain diagnostic selectors rather than retention controls or
 proof of failure during a trusted clock interval; stored deadlines can reflect worker clock skew.
-Workflow-level recovery history is initially unbounded and should be protected from workflows with
-uncontrolled event growth until explicit pagination and filtering are added.
+Workflow-level recovery history cursors are navigation tokens rather than authorization
+capabilities. Future tenant ownership must scope both the workflow and cursor event, and browser
+deployments must expose `X-Next-Cursor` when clients follow bounded history pages.
 
 ### DAG concurrency
 

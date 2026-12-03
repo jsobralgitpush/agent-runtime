@@ -748,7 +748,15 @@ async def summarize_workflow_runs(
 async def list_workflow_recovery_events(
     workflow_id: str,
     session: Session,
+    response: Response,
+    limit: Annotated[int | None, Query(ge=1, le=100)] = None,
+    cursor: Annotated[str | None, Query(max_length=36)] = None,
 ) -> list[WorkflowRunRecoveryEvent]:
+    if cursor is not None and limit is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "workflow_recovery_event_pagination_limit_required"},
+        )
     if await session.get(Workflow, workflow_id) is None:
         raise HTTPException(status_code=404, detail="Workflow not found")
 
@@ -757,7 +765,45 @@ async def list_workflow_recovery_events(
         .join(WorkflowRun, WorkflowRunRecoveryEvent.run_id == WorkflowRun.id)
         .where(WorkflowRun.workflow_id == workflow_id)
     )
-    if session.get_bind().dialect.name == "sqlite":
+    is_sqlite = session.get_bind().dialect.name == "sqlite"
+    if cursor is not None:
+        cursor_event = await session.scalar(
+            select(WorkflowRunRecoveryEvent)
+            .join(WorkflowRun, WorkflowRunRecoveryEvent.run_id == WorkflowRun.id)
+            .where(
+                WorkflowRunRecoveryEvent.id == cursor,
+                WorkflowRun.workflow_id == workflow_id,
+            )
+        )
+        if cursor_event is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail={"code": "invalid_workflow_recovery_event_cursor"},
+            )
+        if is_sqlite:
+            created_key = func.julianday(WorkflowRunRecoveryEvent.created_at)
+            cursor_key = func.julianday(cursor_event.created_at)
+            query = query.where(
+                or_(
+                    created_key > cursor_key,
+                    and_(
+                        created_key == cursor_key,
+                        WorkflowRunRecoveryEvent.id > cursor_event.id,
+                    ),
+                )
+            )
+        else:
+            query = query.where(
+                or_(
+                    WorkflowRunRecoveryEvent.created_at > cursor_event.created_at,
+                    and_(
+                        WorkflowRunRecoveryEvent.created_at == cursor_event.created_at,
+                        WorkflowRunRecoveryEvent.id > cursor_event.id,
+                    ),
+                )
+            )
+
+    if is_sqlite:
         query = query.order_by(
             func.julianday(WorkflowRunRecoveryEvent.created_at),
             WorkflowRunRecoveryEvent.id,
@@ -767,7 +813,14 @@ async def list_workflow_recovery_events(
             WorkflowRunRecoveryEvent.created_at,
             WorkflowRunRecoveryEvent.id,
         )
-    return list(await session.scalars(query))
+    if limit is None:
+        return list(await session.scalars(query))
+
+    events = list(await session.scalars(query.limit(limit + 1)))
+    items = events[:limit]
+    if len(events) > limit:
+        response.headers["X-Next-Cursor"] = items[-1].id
+    return items
 
 
 @router.get(

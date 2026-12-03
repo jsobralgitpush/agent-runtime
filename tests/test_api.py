@@ -1505,6 +1505,27 @@ async def test_list_workflow_recovery_events_across_runs(client: AsyncClient) ->
         await session.commit()
 
     response = await client.get(f"/v1/workflows/{workflow['id']}/recovery-events")
+    first_page = await client.get(
+        f"/v1/workflows/{workflow['id']}/recovery-events",
+        params={"limit": 2},
+    )
+    cursor = first_page.headers.get("X-Next-Cursor")
+    second_page = await client.get(
+        f"/v1/workflows/{workflow['id']}/recovery-events",
+        params={"limit": 2, "cursor": cursor},
+    )
+    missing_limit = await client.get(
+        f"/v1/workflows/{workflow['id']}/recovery-events",
+        params={"cursor": cursor},
+    )
+    invalid_cursor = await client.get(
+        f"/v1/workflows/{workflow['id']}/recovery-events",
+        params={"limit": 2, "cursor": "missing"},
+    )
+    foreign_cursor = await client.get(
+        f"/v1/workflows/{workflow['id']}/recovery-events",
+        params={"limit": 2, "cursor": "00000000-0000-0000-0000-000000000000"},
+    )
     empty = await client.get(f"/v1/workflows/{empty_workflow['id']}/recovery-events")
     missing = await client.get("/v1/workflows/not-found/recovery-events")
 
@@ -1524,6 +1545,33 @@ async def test_list_workflow_recovery_events_across_runs(client: AsyncClient) ->
         "failed",
         "failed",
     ]
+    assert [event["id"] for event in first_page.json()] == [
+        "00000000-0000-0000-0000-000000000001",
+        "00000000-0000-0000-0000-000000000002",
+    ]
+    assert cursor == "00000000-0000-0000-0000-000000000002"
+    assert [event["id"] for event in second_page.json()] == ["00000000-0000-0000-0000-000000000003"]
+    assert "X-Next-Cursor" not in second_page.headers
+    assert missing_limit.status_code == 422
+    assert missing_limit.json() == {
+        "detail": {"code": "workflow_recovery_event_pagination_limit_required"}
+    }
+    assert invalid_cursor.status_code == 422
+    assert invalid_cursor.json() == {"detail": {"code": "invalid_workflow_recovery_event_cursor"}}
+    assert foreign_cursor.status_code == 422
+    assert foreign_cursor.json() == {"detail": {"code": "invalid_workflow_recovery_event_cursor"}}
+    assert (
+        await client.get(
+            f"/v1/workflows/{workflow['id']}/recovery-events",
+            params={"limit": 0},
+        )
+    ).status_code == 422
+    assert (
+        await client.get(
+            f"/v1/workflows/{workflow['id']}/recovery-events",
+            params={"limit": 101},
+        )
+    ).status_code == 422
     assert empty.json() == []
     assert missing.status_code == 404
     assert missing.json() == {"detail": "Workflow not found"}
@@ -3479,7 +3527,13 @@ async def test_run_recovery_events_build_native_cursor_predicates(
             lease_expired_from=base_time,
             lease_expired_before=base_time + timedelta(minutes=1),
         )
-        workflow_events = await list_workflow_recovery_events(workflow["id"], session)
+        workflow_events = await list_workflow_recovery_events(
+            workflow["id"],
+            session,
+            Response(),
+            limit=1,
+            cursor=events[0].id,
+        )
 
     assert [event.outcome for event in result] == [RunRecoveryOutcome.failed]
     assert summary.model_dump(mode="json") == {
@@ -3492,10 +3546,7 @@ async def test_run_recovery_events_build_native_cursor_predicates(
         "total": 1,
         "counts": {"requeued": 0, "failed": 1},
     }
-    assert [event.outcome for event in workflow_events] == [
-        RunRecoveryOutcome.requeued,
-        RunRecoveryOutcome.failed,
-    ]
+    assert [event.outcome for event in workflow_events] == [RunRecoveryOutcome.failed]
 
 
 async def test_worker_reports_when_queue_is_empty() -> None:
