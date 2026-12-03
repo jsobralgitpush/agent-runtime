@@ -225,7 +225,9 @@ always includes `total` plus explicit `requeued` and `failed` counts and accepts
 expired-worker, recovery-processing, and lease-expiry bounds.
 Inspect recovery decisions across every run with
 `GET /v1/workflows/<workflow-id>/recovery-events`; events are ordered chronologically with their
-run IDs, and equal timestamps use event IDs as a deterministic tie-breaker.
+run IDs, and equal timestamps use event IDs as a deterministic tie-breaker. Long histories can opt
+into keyset pagination with `limit=1..100`; follow `X-Next-Cursor` by passing the returned event ID
+as `cursor` with the next request. Omitting `limit` preserves the complete list response.
 Aggregate recovery outcomes across every run of a workflow with
 `GET /v1/workflows/<workflow-id>/recovery-events/summary`; optional recovery-processing bounds keep
 incident totals scoped without materializing run or event histories. Use
