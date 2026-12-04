@@ -61,6 +61,7 @@ proof of failure during a trusted clock interval; stored deadlines can reflect w
 Workflow-level recovery history cursors are navigation tokens rather than authorization
 capabilities. Future tenant ownership must scope both the workflow and cursor event, and browser
 deployments must expose `X-Next-Cursor` when clients follow bounded history pages.
+Outcome filters are operational selectors rather than authorization or retention boundaries.
 
 ### DAG concurrency
 
