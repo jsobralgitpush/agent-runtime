@@ -381,7 +381,8 @@ Workflow-level recovery history joins immutable events to their parent runs and 
 by recovery creation time plus event ID across every run belonging to one workflow. Each event
 retains its run ID so operators can move from workflow diagnosis to run inspection. Optional
 keyset pagination fetches one extra event and accepts only cursors owned by the same workflow;
-omitting a limit preserves the complete-list response.
+omitting a limit preserves the complete-list response. An optional outcome predicate selects one
+recovery decision type before cursor traversal while retaining chronological ordering.
 Workflow-level recovery summaries join immutable events to their parent runs and group outcomes
 across every run of one workflow. Optional recovery-time bounds use the same timezone-aware,
 half-open contract, an exact expired-owner predicate isolates one worker across runs, and separate

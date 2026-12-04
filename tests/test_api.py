@@ -1526,6 +1526,23 @@ async def test_list_workflow_recovery_events_across_runs(client: AsyncClient) ->
         f"/v1/workflows/{workflow['id']}/recovery-events",
         params={"limit": 2, "cursor": "00000000-0000-0000-0000-000000000000"},
     )
+    requeued = await client.get(
+        f"/v1/workflows/{workflow['id']}/recovery-events",
+        params={"outcome": "requeued"},
+    )
+    first_failed = await client.get(
+        f"/v1/workflows/{workflow['id']}/recovery-events",
+        params={"outcome": "failed", "limit": 1},
+    )
+    failed_cursor = first_failed.headers.get("X-Next-Cursor")
+    second_failed = await client.get(
+        f"/v1/workflows/{workflow['id']}/recovery-events",
+        params={"outcome": "failed", "limit": 1, "cursor": failed_cursor},
+    )
+    invalid_outcome = await client.get(
+        f"/v1/workflows/{workflow['id']}/recovery-events",
+        params={"outcome": "unknown"},
+    )
     empty = await client.get(f"/v1/workflows/{empty_workflow['id']}/recovery-events")
     missing = await client.get("/v1/workflows/not-found/recovery-events")
 
@@ -1560,6 +1577,16 @@ async def test_list_workflow_recovery_events_across_runs(client: AsyncClient) ->
     assert invalid_cursor.json() == {"detail": {"code": "invalid_workflow_recovery_event_cursor"}}
     assert foreign_cursor.status_code == 422
     assert foreign_cursor.json() == {"detail": {"code": "invalid_workflow_recovery_event_cursor"}}
+    assert [event["id"] for event in requeued.json()] == ["00000000-0000-0000-0000-000000000001"]
+    assert [event["id"] for event in first_failed.json()] == [
+        "00000000-0000-0000-0000-000000000002"
+    ]
+    assert failed_cursor == "00000000-0000-0000-0000-000000000002"
+    assert [event["id"] for event in second_failed.json()] == [
+        "00000000-0000-0000-0000-000000000003"
+    ]
+    assert "X-Next-Cursor" not in second_failed.headers
+    assert invalid_outcome.status_code == 422
     assert (
         await client.get(
             f"/v1/workflows/{workflow['id']}/recovery-events",
@@ -3531,6 +3558,7 @@ async def test_run_recovery_events_build_native_cursor_predicates(
             workflow["id"],
             session,
             Response(),
+            outcome=RunRecoveryOutcome.failed,
             limit=1,
             cursor=events[0].id,
         )
