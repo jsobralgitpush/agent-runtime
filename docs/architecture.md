@@ -382,7 +382,11 @@ by recovery creation time plus event ID across every run belonging to one workfl
 retains its run ID so operators can move from workflow diagnosis to run inspection. Optional
 keyset pagination fetches one extra event and accepts only cursors owned by the same workflow;
 omitting a limit preserves the complete-list response. An optional outcome predicate selects one
-recovery decision type before cursor traversal while retaining chronological ordering.
+recovery decision type before cursor traversal while retaining chronological ordering. An exact,
+case-sensitive expired-owner predicate isolates one worker across runs and composes with outcome
+selection and pagination. Null owners do not match a named worker; the existing
+`(run_id, expired_lease_owner, created_at, id)` index supports the joined query without a schema
+change.
 Workflow-level recovery summaries join immutable events to their parent runs and group outcomes
 across every run of one workflow. Optional recovery-time bounds use the same timezone-aware,
 half-open contract, an exact expired-owner predicate isolates one worker across runs, and separate

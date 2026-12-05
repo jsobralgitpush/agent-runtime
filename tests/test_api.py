@@ -1488,7 +1488,7 @@ async def test_list_workflow_recovery_events_across_runs(client: AsyncClient) ->
                     id="00000000-0000-0000-0000-000000000003",
                     run_id=first_run.id,
                     outcome=RunRecoveryOutcome.failed,
-                    expired_lease_owner=None,
+                    expired_lease_owner="worker-b",
                     lease_expired_at=base_time,
                     created_at=base_time + timedelta(minutes=1),
                 ),
@@ -1496,7 +1496,7 @@ async def test_list_workflow_recovery_events_across_runs(client: AsyncClient) ->
                     id="00000000-0000-0000-0000-000000000000",
                     run_id=foreign_run.id,
                     outcome=RunRecoveryOutcome.requeued,
-                    expired_lease_owner="foreign-worker",
+                    expired_lease_owner="worker-b",
                     lease_expired_at=base_time - timedelta(minutes=3),
                     created_at=base_time - timedelta(minutes=1),
                 ),
@@ -1538,6 +1538,32 @@ async def test_list_workflow_recovery_events_across_runs(client: AsyncClient) ->
     second_failed = await client.get(
         f"/v1/workflows/{workflow['id']}/recovery-events",
         params={"outcome": "failed", "limit": 1, "cursor": failed_cursor},
+    )
+    first_worker_b = await client.get(
+        f"/v1/workflows/{workflow['id']}/recovery-events",
+        params={"expired_lease_owner": "worker-b", "outcome": "failed", "limit": 1},
+    )
+    worker_b_cursor = first_worker_b.headers.get("X-Next-Cursor")
+    second_worker_b = await client.get(
+        f"/v1/workflows/{workflow['id']}/recovery-events",
+        params={
+            "expired_lease_owner": "worker-b",
+            "outcome": "failed",
+            "limit": 1,
+            "cursor": worker_b_cursor,
+        },
+    )
+    worker_a = await client.get(
+        f"/v1/workflows/{workflow['id']}/recovery-events",
+        params={"expired_lease_owner": "worker-a"},
+    )
+    wrong_case_worker = await client.get(
+        f"/v1/workflows/{workflow['id']}/recovery-events",
+        params={"expired_lease_owner": "Worker-B"},
+    )
+    missing_worker = await client.get(
+        f"/v1/workflows/{workflow['id']}/recovery-events",
+        params={"expired_lease_owner": "missing-worker"},
     )
     invalid_outcome = await client.get(
         f"/v1/workflows/{workflow['id']}/recovery-events",
@@ -1586,7 +1612,30 @@ async def test_list_workflow_recovery_events_across_runs(client: AsyncClient) ->
         "00000000-0000-0000-0000-000000000003"
     ]
     assert "X-Next-Cursor" not in second_failed.headers
+    assert [event["id"] for event in first_worker_b.json()] == [
+        "00000000-0000-0000-0000-000000000002"
+    ]
+    assert worker_b_cursor == "00000000-0000-0000-0000-000000000002"
+    assert [event["id"] for event in second_worker_b.json()] == [
+        "00000000-0000-0000-0000-000000000003"
+    ]
+    assert "X-Next-Cursor" not in second_worker_b.headers
+    assert [event["id"] for event in worker_a.json()] == ["00000000-0000-0000-0000-000000000001"]
+    assert wrong_case_worker.json() == []
+    assert missing_worker.json() == []
     assert invalid_outcome.status_code == 422
+    assert (
+        await client.get(
+            f"/v1/workflows/{workflow['id']}/recovery-events",
+            params={"expired_lease_owner": ""},
+        )
+    ).status_code == 422
+    assert (
+        await client.get(
+            f"/v1/workflows/{workflow['id']}/recovery-events",
+            params={"expired_lease_owner": "w" * 256},
+        )
+    ).status_code == 422
     assert (
         await client.get(
             f"/v1/workflows/{workflow['id']}/recovery-events",
@@ -3559,6 +3608,7 @@ async def test_run_recovery_events_build_native_cursor_predicates(
             session,
             Response(),
             outcome=RunRecoveryOutcome.failed,
+            expired_lease_owner="worker-b",
             limit=1,
             cursor=events[0].id,
         )

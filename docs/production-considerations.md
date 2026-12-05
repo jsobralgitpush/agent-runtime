@@ -60,7 +60,9 @@ Workflow-level lease-expiry bounds remain diagnostic selectors rather than reten
 proof of failure during a trusted clock interval; stored deadlines can reflect worker clock skew.
 Workflow-level recovery history cursors are navigation tokens rather than authorization
 capabilities. Future tenant ownership must scope both the workflow and cursor event, and browser
-deployments must expose `X-Next-Cursor` when clients follow bounded history pages.
+deployments must expose `X-Next-Cursor` when clients follow bounded history pages. Exact worker
+selection narrows deployment-provided labels across workflow runs; it does not authenticate a
+worker, and clients must repeat it while following a cursor.
 Outcome filters are operational selectors rather than authorization or retention boundaries.
 
 ### DAG concurrency
