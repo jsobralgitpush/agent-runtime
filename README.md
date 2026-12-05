@@ -228,8 +228,9 @@ Inspect recovery decisions across every run with
 run IDs, and equal timestamps use event IDs as a deterministic tie-breaker. Long histories can opt
 into keyset pagination with `limit=1..100`; follow `X-Next-Cursor` by passing the returned event ID
 as `cursor` with the next request. Omitting `limit` preserves the complete list response. Use
-`outcome=requeued` or `outcome=failed` to inspect only one recovery decision type, and repeat the
-same outcome while following a cursor.
+`outcome=requeued` or `outcome=failed` to inspect only one recovery decision type, and
+`expired_lease_owner=<worker-id>` for an exact, case-sensitive worker match. Outcome, worker, and
+cursor filters compose; repeat the same filters while following a cursor.
 Aggregate recovery outcomes across every run of a workflow with
 `GET /v1/workflows/<workflow-id>/recovery-events/summary`; optional recovery-processing bounds keep
 incident totals scoped without materializing run or event histories. Use

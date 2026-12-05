@@ -750,6 +750,7 @@ async def list_workflow_recovery_events(
     session: Session,
     response: Response,
     outcome: RunRecoveryOutcome | None = None,
+    expired_lease_owner: Annotated[str | None, Query(min_length=1, max_length=255)] = None,
     limit: Annotated[int | None, Query(ge=1, le=100)] = None,
     cursor: Annotated[str | None, Query(max_length=36)] = None,
 ) -> list[WorkflowRunRecoveryEvent]:
@@ -768,6 +769,8 @@ async def list_workflow_recovery_events(
     )
     if outcome is not None:
         query = query.where(WorkflowRunRecoveryEvent.outcome == outcome)
+    if expired_lease_owner is not None:
+        query = query.where(WorkflowRunRecoveryEvent.expired_lease_owner == expired_lease_owner)
     is_sqlite = session.get_bind().dialect.name == "sqlite"
     if cursor is not None:
         cursor_event = await session.scalar(
