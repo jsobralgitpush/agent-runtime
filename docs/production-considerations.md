@@ -62,7 +62,9 @@ Workflow-level recovery history cursors are navigation tokens rather than author
 capabilities. Future tenant ownership must scope both the workflow and cursor event, and browser
 deployments must expose `X-Next-Cursor` when clients follow bounded history pages. Exact worker
 selection narrows deployment-provided labels across workflow runs; it does not authenticate a
-worker, and clients must repeat it while following a cursor.
+worker. Recovery-time bounds narrow operational history rather than deleting it or creating an
+immutable snapshot; clients must repeat worker, outcome, and time selectors while following a
+cursor.
 Outcome filters are operational selectors rather than authorization or retention boundaries.
 
 ### DAG concurrency
