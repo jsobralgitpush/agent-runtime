@@ -1653,6 +1653,112 @@ async def test_list_workflow_recovery_events_across_runs(client: AsyncClient) ->
     assert missing.json() == {"detail": "Workflow not found"}
 
 
+async def test_list_workflow_recovery_events_by_recovery_time(client: AsyncClient) -> None:
+    workflow = await create_workflow(client)
+    foreign_workflow = await create_workflow(client)
+    base_time = datetime(2026, 12, 6, tzinfo=UTC)
+
+    async with TestSession() as session:
+        first_run = WorkflowRun(workflow_id=workflow["id"], status=RunStatus.failed)
+        second_run = WorkflowRun(workflow_id=workflow["id"], status=RunStatus.failed)
+        foreign_run = WorkflowRun(workflow_id=foreign_workflow["id"], status=RunStatus.failed)
+        session.add_all([first_run, second_run, foreign_run])
+        await session.flush()
+        session.add_all(
+            [
+                WorkflowRunRecoveryEvent(
+                    id="00000000-0000-0000-0000-000000000011",
+                    run_id=first_run.id,
+                    outcome=RunRecoveryOutcome.requeued,
+                    expired_lease_owner="worker-a",
+                    lease_expired_at=base_time - timedelta(minutes=1),
+                    created_at=base_time,
+                ),
+                WorkflowRunRecoveryEvent(
+                    id="00000000-0000-0000-0000-000000000012",
+                    run_id=second_run.id,
+                    outcome=RunRecoveryOutcome.failed,
+                    expired_lease_owner="worker-b",
+                    lease_expired_at=base_time,
+                    created_at=base_time + timedelta(minutes=1),
+                ),
+                WorkflowRunRecoveryEvent(
+                    id="00000000-0000-0000-0000-000000000013",
+                    run_id=first_run.id,
+                    outcome=RunRecoveryOutcome.failed,
+                    expired_lease_owner="worker-b",
+                    lease_expired_at=base_time + timedelta(minutes=1),
+                    created_at=base_time + timedelta(minutes=2),
+                ),
+                WorkflowRunRecoveryEvent(
+                    id="00000000-0000-0000-0000-000000000010",
+                    run_id=foreign_run.id,
+                    outcome=RunRecoveryOutcome.failed,
+                    expired_lease_owner="worker-b",
+                    lease_expired_at=base_time,
+                    created_at=base_time + timedelta(minutes=1),
+                ),
+            ]
+        )
+        await session.commit()
+
+    url = f"/v1/workflows/{workflow['id']}/recovery-events"
+    bounded = await client.get(
+        url,
+        params={
+            "created_from": "2026-12-06T01:01:00+01:00",
+            "created_before": "2026-12-06T00:02:00Z",
+        },
+    )
+    page_params = {
+        "expired_lease_owner": "worker-b",
+        "outcome": "failed",
+        "created_from": "2026-12-06T00:01:00Z",
+        "created_before": "2026-12-06T00:03:00Z",
+        "limit": 1,
+    }
+    first_page = await client.get(url, params=page_params)
+    cursor = first_page.headers.get("X-Next-Cursor")
+    second_page = await client.get(url, params={**page_params, "cursor": cursor})
+    empty = await client.get(
+        url,
+        params={
+            "created_from": "2026-12-06T00:03:00Z",
+            "created_before": "2026-12-06T00:04:00Z",
+        },
+    )
+    reversed_range = await client.get(
+        url,
+        params={
+            "created_from": "2026-12-06T00:03:00Z",
+            "created_before": "2026-12-06T00:01:00Z",
+        },
+    )
+    naive_bound = await client.get(url, params={"created_from": "2026-12-06T00:01:00"})
+
+    assert [event["id"] for event in bounded.json()] == ["00000000-0000-0000-0000-000000000012"]
+    assert [event["id"] for event in first_page.json()] == ["00000000-0000-0000-0000-000000000012"]
+    assert cursor == "00000000-0000-0000-0000-000000000012"
+    assert [event["id"] for event in second_page.json()] == ["00000000-0000-0000-0000-000000000013"]
+    assert "X-Next-Cursor" not in second_page.headers
+    assert empty.json() == []
+    assert reversed_range.status_code == 422
+    assert reversed_range.json() == {
+        "detail": {
+            "code": "invalid_workflow_recovery_event_time_range",
+            "reason": "created_from_must_precede_created_before",
+        }
+    }
+    assert naive_bound.status_code == 422
+    assert naive_bound.json() == {
+        "detail": {
+            "code": "invalid_workflow_recovery_event_time_range",
+            "reason": "timezone_required",
+            "field": "created_from",
+        }
+    }
+
+
 async def test_summarize_workflow_recovery_events_across_runs(
     client: AsyncClient,
 ) -> None:
@@ -3609,6 +3715,8 @@ async def test_run_recovery_events_build_native_cursor_predicates(
             Response(),
             outcome=RunRecoveryOutcome.failed,
             expired_lease_owner="worker-b",
+            created_from=base_time + timedelta(minutes=1),
+            created_before=base_time + timedelta(minutes=2),
             limit=1,
             cursor=events[0].id,
         )

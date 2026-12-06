@@ -386,7 +386,9 @@ recovery decision type before cursor traversal while retaining chronological ord
 case-sensitive expired-owner predicate isolates one worker across runs and composes with outcome
 selection and pagination. Null owners do not match a named worker; the existing
 `(run_id, expired_lease_owner, created_at, id)` index supports the joined query without a schema
-change.
+change. Timezone-aware recovery-time bounds form a half-open interval and are applied before cursor
+traversal. SQLite normalizes comparisons with `julianday`; PostgreSQL retains native datetime
+predicates.
 Workflow-level recovery summaries join immutable events to their parent runs and group outcomes
 across every run of one workflow. Optional recovery-time bounds use the same timezone-aware,
 half-open contract, an exact expired-owner predicate isolates one worker across runs, and separate

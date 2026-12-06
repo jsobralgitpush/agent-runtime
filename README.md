@@ -230,7 +230,9 @@ into keyset pagination with `limit=1..100`; follow `X-Next-Cursor` by passing th
 as `cursor` with the next request. Omitting `limit` preserves the complete list response. Use
 `outcome=requeued` or `outcome=failed` to inspect only one recovery decision type, and
 `expired_lease_owner=<worker-id>` for an exact, case-sensitive worker match. Outcome, worker, and
-cursor filters compose; repeat the same filters while following a cursor.
+cursor filters compose. Bound results by recovery-processing time with the timezone-aware,
+half-open `created_from` and `created_before` interval; repeat the same filters and bounds while
+following a cursor.
 Aggregate recovery outcomes across every run of a workflow with
 `GET /v1/workflows/<workflow-id>/recovery-events/summary`; optional recovery-processing bounds keep
 incident totals scoped without materializing run or event histories. Use
