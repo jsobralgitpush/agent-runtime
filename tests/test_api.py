@@ -1759,6 +1759,135 @@ async def test_list_workflow_recovery_events_by_recovery_time(client: AsyncClien
     }
 
 
+async def test_list_workflow_recovery_events_by_lease_expiry(client: AsyncClient) -> None:
+    workflow = await create_workflow(client)
+    foreign_workflow = await create_workflow(client)
+    base_time = datetime(2026, 12, 7, tzinfo=UTC)
+
+    async with TestSession() as session:
+        first_run = WorkflowRun(workflow_id=workflow["id"], status=RunStatus.failed)
+        second_run = WorkflowRun(workflow_id=workflow["id"], status=RunStatus.failed)
+        foreign_run = WorkflowRun(workflow_id=foreign_workflow["id"], status=RunStatus.failed)
+        session.add_all([first_run, second_run, foreign_run])
+        await session.flush()
+        session.add_all(
+            [
+                WorkflowRunRecoveryEvent(
+                    id="00000000-0000-0000-0000-000000000021",
+                    run_id=first_run.id,
+                    outcome=RunRecoveryOutcome.requeued,
+                    expired_lease_owner="worker-a",
+                    lease_expired_at=base_time + timedelta(minutes=4),
+                    created_at=base_time + timedelta(hours=1),
+                ),
+                WorkflowRunRecoveryEvent(
+                    id="00000000-0000-0000-0000-000000000022",
+                    run_id=second_run.id,
+                    outcome=RunRecoveryOutcome.failed,
+                    expired_lease_owner="worker-a",
+                    lease_expired_at=base_time + timedelta(minutes=1),
+                    created_at=base_time + timedelta(hours=1, minutes=1),
+                ),
+                WorkflowRunRecoveryEvent(
+                    id="00000000-0000-0000-0000-000000000023",
+                    run_id=first_run.id,
+                    outcome=RunRecoveryOutcome.failed,
+                    expired_lease_owner="worker-b",
+                    lease_expired_at=base_time + timedelta(minutes=3),
+                    created_at=base_time + timedelta(hours=1, minutes=2),
+                ),
+                WorkflowRunRecoveryEvent(
+                    id="00000000-0000-0000-0000-000000000024",
+                    run_id=second_run.id,
+                    outcome=RunRecoveryOutcome.requeued,
+                    expired_lease_owner="worker-a",
+                    lease_expired_at=base_time + timedelta(minutes=2),
+                    created_at=base_time + timedelta(hours=1, minutes=3),
+                ),
+                WorkflowRunRecoveryEvent(
+                    id="00000000-0000-0000-0000-000000000025",
+                    run_id=first_run.id,
+                    outcome=RunRecoveryOutcome.failed,
+                    expired_lease_owner="worker-a",
+                    lease_expired_at=base_time + timedelta(minutes=5),
+                    created_at=base_time + timedelta(hours=1, minutes=4),
+                ),
+                WorkflowRunRecoveryEvent(
+                    id="00000000-0000-0000-0000-000000000020",
+                    run_id=foreign_run.id,
+                    outcome=RunRecoveryOutcome.requeued,
+                    expired_lease_owner="worker-a",
+                    lease_expired_at=base_time + timedelta(minutes=2),
+                    created_at=base_time + timedelta(hours=1, minutes=2),
+                ),
+            ]
+        )
+        await session.commit()
+
+    url = f"/v1/workflows/{workflow['id']}/recovery-events"
+    bounds = {
+        "lease_expired_from": "2026-12-07T01:01:00+01:00",
+        "lease_expired_before": "2026-12-07T00:05:00Z",
+    }
+    bounded = await client.get(url, params=bounds)
+    filters = {
+        **bounds,
+        "expired_lease_owner": "worker-a",
+        "outcome": "requeued",
+        "created_from": "2026-12-07T01:00:00Z",
+        "created_before": "2026-12-07T01:04:00Z",
+        "limit": 1,
+    }
+    first_page = await client.get(url, params=filters)
+    cursor = first_page.headers.get("X-Next-Cursor")
+    second_page = await client.get(url, params={**filters, "cursor": cursor})
+    empty = await client.get(
+        url,
+        params={
+            "lease_expired_from": "2026-12-07T00:06:00Z",
+            "lease_expired_before": "2026-12-07T00:07:00Z",
+        },
+    )
+    reversed_range = await client.get(
+        url,
+        params={
+            "lease_expired_from": "2026-12-07T00:05:00Z",
+            "lease_expired_before": "2026-12-07T00:01:00Z",
+        },
+    )
+    naive_bound = await client.get(
+        url,
+        params={"lease_expired_from": "2026-12-07T00:01:00"},
+    )
+
+    assert [event["id"] for event in bounded.json()] == [
+        "00000000-0000-0000-0000-000000000021",
+        "00000000-0000-0000-0000-000000000022",
+        "00000000-0000-0000-0000-000000000023",
+        "00000000-0000-0000-0000-000000000024",
+    ]
+    assert [event["id"] for event in first_page.json()] == ["00000000-0000-0000-0000-000000000021"]
+    assert cursor == "00000000-0000-0000-0000-000000000021"
+    assert [event["id"] for event in second_page.json()] == ["00000000-0000-0000-0000-000000000024"]
+    assert "X-Next-Cursor" not in second_page.headers
+    assert empty.json() == []
+    assert reversed_range.status_code == 422
+    assert reversed_range.json() == {
+        "detail": {
+            "code": "invalid_workflow_recovery_event_lease_expiry_range",
+            "reason": "lease_expired_from_must_precede_lease_expired_before",
+        }
+    }
+    assert naive_bound.status_code == 422
+    assert naive_bound.json() == {
+        "detail": {
+            "code": "invalid_workflow_recovery_event_lease_expiry_range",
+            "reason": "timezone_required",
+            "field": "lease_expired_from",
+        }
+    }
+
+
 async def test_summarize_workflow_recovery_events_across_runs(
     client: AsyncClient,
 ) -> None:
@@ -3717,6 +3846,8 @@ async def test_run_recovery_events_build_native_cursor_predicates(
             expired_lease_owner="worker-b",
             created_from=base_time + timedelta(minutes=1),
             created_before=base_time + timedelta(minutes=2),
+            lease_expired_from=base_time,
+            lease_expired_before=base_time + timedelta(minutes=1),
             limit=1,
             cursor=events[0].id,
         )

@@ -232,7 +232,8 @@ as `cursor` with the next request. Omitting `limit` preserves the complete list 
 `expired_lease_owner=<worker-id>` for an exact, case-sensitive worker match. Outcome, worker, and
 cursor filters compose. Bound results by recovery-processing time with the timezone-aware,
 half-open `created_from` and `created_before` interval; repeat the same filters and bounds while
-following a cursor.
+following a cursor. Use `lease_expired_from` and `lease_expired_before` for a separate half-open
+window over the original lease deadline.
 Aggregate recovery outcomes across every run of a workflow with
 `GET /v1/workflows/<workflow-id>/recovery-events/summary`; optional recovery-processing bounds keep
 incident totals scoped without materializing run or event histories. Use

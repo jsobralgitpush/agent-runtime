@@ -64,7 +64,9 @@ deployments must expose `X-Next-Cursor` when clients follow bounded history page
 selection narrows deployment-provided labels across workflow runs; it does not authenticate a
 worker. Recovery-time bounds narrow operational history rather than deleting it or creating an
 immutable snapshot; clients must repeat worker, outcome, and time selectors while following a
-cursor.
+cursor. Workflow-level lease-expiry bounds rely on the failed worker's recorded deadline and can be
+affected by clock skew; they are diagnostic selectors rather than proof of failure during a trusted
+clock interval.
 Outcome filters are operational selectors rather than authorization or retention boundaries.
 
 ### DAG concurrency
