@@ -388,7 +388,9 @@ selection and pagination. Null owners do not match a named worker; the existing
 `(run_id, expired_lease_owner, created_at, id)` index supports the joined query without a schema
 change. Timezone-aware recovery-time bounds form a half-open interval and are applied before cursor
 traversal. SQLite normalizes comparisons with `julianday`; PostgreSQL retains native datetime
-predicates.
+predicates. Separate timezone-aware lease-expiry bounds select the recorded lease deadline while
+results and cursors remain ordered by recovery creation time. The existing
+`(run_id, lease_expired_at, created_at, id)` index supports these joined queries.
 Workflow-level recovery summaries join immutable events to their parent runs and group outcomes
 across every run of one workflow. Optional recovery-time bounds use the same timezone-aware,
 half-open contract, an exact expired-owner predicate isolates one worker across runs, and separate
