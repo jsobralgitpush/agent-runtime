@@ -66,7 +66,8 @@ worker. Recovery-time bounds narrow operational history rather than deleting it 
 immutable snapshot; clients must repeat worker, outcome, and time selectors while following a
 cursor. Workflow-level lease-expiry bounds rely on the failed worker's recorded deadline and can be
 affected by clock skew; they are diagnostic selectors rather than proof of failure during a trusted
-clock interval.
+clock interval. Descending traversal is a presentation choice rather than a stable snapshot; new
+events committed between pages can still change what a fresh traversal would return.
 Outcome filters are operational selectors rather than authorization or retention boundaries.
 
 ### DAG concurrency
