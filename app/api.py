@@ -1088,6 +1088,7 @@ async def list_run_recovery_events(
     created_before: datetime | None = None,
     lease_expired_from: datetime | None = None,
     lease_expired_before: datetime | None = None,
+    order: Literal["asc", "desc"] = "asc",
     limit: Annotated[int | None, Query(ge=1, le=100)] = None,
     cursor: Annotated[str | None, Query(max_length=36)] = None,
 ) -> list[WorkflowRunRecoveryEvent]:
@@ -1162,36 +1163,64 @@ async def list_run_recovery_events(
             )
         if is_sqlite:
             cursor_key = func.julianday(cursor_event.created_at)
-            query = query.where(
-                or_(
-                    created_key > cursor_key,
-                    and_(
-                        created_key == cursor_key,
-                        WorkflowRunRecoveryEvent.id > cursor_event.id,
-                    ),
+            if order == "asc":
+                query = query.where(
+                    or_(
+                        created_key > cursor_key,
+                        and_(
+                            created_key == cursor_key,
+                            WorkflowRunRecoveryEvent.id > cursor_event.id,
+                        ),
+                    )
                 )
-            )
+            else:
+                query = query.where(
+                    or_(
+                        created_key < cursor_key,
+                        and_(
+                            created_key == cursor_key,
+                            WorkflowRunRecoveryEvent.id < cursor_event.id,
+                        ),
+                    )
+                )
         else:
-            query = query.where(
-                or_(
-                    WorkflowRunRecoveryEvent.created_at > cursor_event.created_at,
-                    and_(
-                        WorkflowRunRecoveryEvent.created_at == cursor_event.created_at,
-                        WorkflowRunRecoveryEvent.id > cursor_event.id,
-                    ),
+            if order == "asc":
+                query = query.where(
+                    or_(
+                        WorkflowRunRecoveryEvent.created_at > cursor_event.created_at,
+                        and_(
+                            WorkflowRunRecoveryEvent.created_at == cursor_event.created_at,
+                            WorkflowRunRecoveryEvent.id > cursor_event.id,
+                        ),
+                    )
                 )
-            )
+            else:
+                query = query.where(
+                    or_(
+                        WorkflowRunRecoveryEvent.created_at < cursor_event.created_at,
+                        and_(
+                            WorkflowRunRecoveryEvent.created_at == cursor_event.created_at,
+                            WorkflowRunRecoveryEvent.id < cursor_event.id,
+                        ),
+                    )
+                )
 
     if is_sqlite:
-        query = query.order_by(
-            func.julianday(WorkflowRunRecoveryEvent.created_at),
-            WorkflowRunRecoveryEvent.id,
-        )
+        if order == "asc":
+            query = query.order_by(created_key, WorkflowRunRecoveryEvent.id)
+        else:
+            query = query.order_by(created_key.desc(), WorkflowRunRecoveryEvent.id.desc())
     else:
-        query = query.order_by(
-            WorkflowRunRecoveryEvent.created_at,
-            WorkflowRunRecoveryEvent.id,
-        )
+        if order == "asc":
+            query = query.order_by(
+                WorkflowRunRecoveryEvent.created_at,
+                WorkflowRunRecoveryEvent.id,
+            )
+        else:
+            query = query.order_by(
+                WorkflowRunRecoveryEvent.created_at.desc(),
+                WorkflowRunRecoveryEvent.id.desc(),
+            )
     if limit is None:
         return list(await session.scalars(query))
 

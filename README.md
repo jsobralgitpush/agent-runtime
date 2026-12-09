@@ -219,7 +219,9 @@ Omitting `limit` preserves the complete list response. Use `outcome=requeued` or
 to inspect only one recovery decision type, and `expired_lease_owner=<worker-id>` for an exact,
 case-sensitive worker match. Timezone-aware `created_from` and `created_before` select a half-open
 recovery-processing window. Use `lease_expired_from` and `lease_expired_before` for a half-open
-window over the actual lease deadline. Repeat filters and bounds while following cursor pagination.
+window over the actual lease deadline. Set `order=desc` to inspect the newest recovery decisions
+first; the default `asc` order preserves the chronological response. Repeat the same order, filters,
+and bounds while following cursor pagination.
 Retrieve lightweight totals with `GET /v1/runs/<run-id>/recovery-events/summary`; the response
 always includes `total` plus explicit `requeued` and `failed` counts and accepts the same exact
 expired-worker, recovery-processing, and lease-expiry bounds.

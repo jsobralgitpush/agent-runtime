@@ -3627,6 +3627,97 @@ async def test_run_recovery_event_lease_expiry_filter_rejects_invalid_ranges(
     }
 
 
+async def test_run_recovery_events_in_descending_order(client: AsyncClient) -> None:
+    workflow = await create_workflow(client)
+    run = await client.post(
+        f"/v1/workflows/{workflow['id']}/runs",
+        json={"inputs": {}},
+        headers={"Prefer": "respond-async"},
+    )
+    foreign_run = await client.post(
+        f"/v1/workflows/{workflow['id']}/runs",
+        json={"inputs": {}},
+        headers={"Prefer": "respond-async"},
+    )
+    assert run.status_code == 202
+    assert foreign_run.status_code == 202
+
+    base_time = datetime(2026, 12, 9, tzinfo=UTC)
+    events = [
+        WorkflowRunRecoveryEvent(
+            id="00000000-0000-0000-0000-000000000041",
+            run_id=run.json()["id"],
+            outcome=RunRecoveryOutcome.failed,
+            expired_lease_owner="worker-a",
+            lease_expired_at=base_time - timedelta(minutes=2),
+            created_at=base_time,
+        ),
+        WorkflowRunRecoveryEvent(
+            id="00000000-0000-0000-0000-000000000042",
+            run_id=run.json()["id"],
+            outcome=RunRecoveryOutcome.failed,
+            expired_lease_owner="worker-a",
+            lease_expired_at=base_time - timedelta(minutes=1),
+            created_at=base_time,
+        ),
+        WorkflowRunRecoveryEvent(
+            id="00000000-0000-0000-0000-000000000043",
+            run_id=run.json()["id"],
+            outcome=RunRecoveryOutcome.failed,
+            expired_lease_owner="worker-a",
+            lease_expired_at=base_time,
+            created_at=base_time + timedelta(minutes=1),
+        ),
+        WorkflowRunRecoveryEvent(
+            id="00000000-0000-0000-0000-000000000044",
+            run_id=run.json()["id"],
+            outcome=RunRecoveryOutcome.failed,
+            expired_lease_owner="worker-a",
+            lease_expired_at=base_time + timedelta(minutes=1),
+            created_at=base_time + timedelta(minutes=2),
+        ),
+        WorkflowRunRecoveryEvent(
+            id="00000000-0000-0000-0000-000000000040",
+            run_id=foreign_run.json()["id"],
+            outcome=RunRecoveryOutcome.failed,
+            expired_lease_owner="worker-a",
+            lease_expired_at=base_time,
+            created_at=base_time + timedelta(minutes=3),
+        ),
+    ]
+    async with TestSession() as session:
+        session.add_all(events)
+        await session.commit()
+
+    url = f"/v1/runs/{run.json()['id']}/recovery-events"
+    params = {
+        "outcome": "failed",
+        "expired_lease_owner": "worker-a",
+        "created_from": "2026-12-09T00:00:00Z",
+        "created_before": "2026-12-09T00:03:00Z",
+        "lease_expired_from": "2026-12-08T23:58:00Z",
+        "lease_expired_before": "2026-12-09T00:02:00Z",
+        "order": "desc",
+        "limit": 2,
+    }
+    first_page = await client.get(url, params=params)
+    cursor = first_page.headers.get("X-Next-Cursor")
+    second_page = await client.get(url, params={**params, "cursor": cursor})
+    invalid_order = await client.get(url, params={"order": "newest"})
+
+    assert [event["id"] for event in first_page.json()] == [
+        "00000000-0000-0000-0000-000000000044",
+        "00000000-0000-0000-0000-000000000043",
+    ]
+    assert cursor == "00000000-0000-0000-0000-000000000043"
+    assert [event["id"] for event in second_page.json()] == [
+        "00000000-0000-0000-0000-000000000042",
+        "00000000-0000-0000-0000-000000000041",
+    ]
+    assert "X-Next-Cursor" not in second_page.headers
+    assert invalid_order.status_code == 422
+
+
 async def test_run_recovery_event_summary_counts_time_bounded_outcomes(
     client: AsyncClient,
 ) -> None:
@@ -3907,6 +3998,14 @@ async def test_run_recovery_events_build_native_cursor_predicates(
             limit=1,
             cursor=events[0].id,
         )
+        result_desc = await list_run_recovery_events(
+            run.json()["id"],
+            session,
+            Response(),
+            order="desc",
+            limit=1,
+            cursor=events[1].id,
+        )
         summary = await summarize_run_recovery_events(
             run.json()["id"],
             session,
@@ -3947,6 +4046,7 @@ async def test_run_recovery_events_build_native_cursor_predicates(
         )
 
     assert [event.outcome for event in result] == [RunRecoveryOutcome.failed]
+    assert [event.outcome for event in result_desc] == [RunRecoveryOutcome.requeued]
     assert summary.model_dump(mode="json") == {
         "run_id": run.json()["id"],
         "total": 1,
