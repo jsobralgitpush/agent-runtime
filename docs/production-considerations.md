@@ -52,7 +52,9 @@ are deployment-provided labels and must not contain secrets. Lease-expiry bounds
 recorded by the failed worker; clock skew can therefore affect incident-window membership. Recovery
 summaries reflect committed rows matching the optional exact worker and time bounds at query time;
 both recovery and lease-expiry windows remain operational selectors rather than a transactional
-snapshot shared with a later event-list request.
+snapshot shared with a later event-list request. Descending run-level traversal is a presentation
+choice rather than a stable snapshot; new events committed between pages can still change what a
+fresh traversal would return.
 Workflow-level recovery summaries have the same point-in-time limitation and join all matching
 runs and events; deployments should require bounded windows when unbounded workflow histories grow.
 Exact worker filtering narrows operational labels but does not establish trusted attribution.

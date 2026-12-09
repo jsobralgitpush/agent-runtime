@@ -373,7 +373,9 @@ without downloading unrelated decisions. Null owners do not match a named worker
 Timezone-aware creation bounds form a half-open interval and are applied before cursor traversal.
 Separate timezone-aware lease-expiry bounds select the recorded lease deadline rather than the
 later recovery time. `(run_id, lease_expired_at, created_at, id)` bounds those incident-window
-queries while results and cursors remain ordered by recovery creation time.
+queries while results and cursors remain ordered by recovery creation time. Callers may opt into
+reverse chronological traversal; cursor predicates and the event-ID tie-breaker reverse with the
+requested order while ascending order remains the compatibility default.
 Recovery summaries reuse the exact expired-owner, recovery-time, and lease-expiry predicates, then
 execute one grouped count by outcome without loading event rows. Both outcome keys remain present
 when a filtered window is empty.
