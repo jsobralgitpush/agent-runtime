@@ -106,7 +106,9 @@ path without `limit` continues returning the complete history. An optional actio
 only archive or restore transitions and uses `(workflow_id, action, created_at, id)` for bounded,
 ordered access. Time filtering accepts a timezone-aware, half-open
 `[created_from, created_before)` interval, normalizes bounds to UTC, and applies them before cursor
-traversal. Existing chronological indexes serve both filtered access paths. Lifecycle summaries
+traversal. Callers may opt into reverse chronological traversal; cursor predicates and the event-ID
+tie-breaker reverse with the requested order while ascending order remains the compatibility
+default. Existing chronological indexes serve both filtered access paths. Lifecycle summaries
 reuse the same optional time predicates and execute one grouped count by action without loading
 event payloads. The response always includes explicit zeroes for archive and restore counts, which
 keeps its shape stable when a window contains only one action or no events.
