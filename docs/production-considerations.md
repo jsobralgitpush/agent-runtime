@@ -125,9 +125,11 @@ tenant ownership must scope both the workflow and cursor event lookup. Browser c
 `X-Next-Cursor` through CORS before they can follow bounded history pages.
 Lifecycle action filters are operational selectors, not authorization or retention boundaries.
 Lifecycle time bounds require explicit RFC 3339 timezone offsets and are query constraints rather
-than retention controls. Lifecycle summaries reflect committed rows at the instant of their query;
-they are not a transactional snapshot shared with a later event-list request. Their counts do not
-replace tenant authorization, audit attribution, or retention policy.
+than retention controls. Descending traversal is a presentation choice rather than a stable
+snapshot; new events committed between pages can still change what a fresh traversal would return.
+Lifecycle summaries reflect committed rows at the instant of their query; they are not a
+transactional snapshot shared with a later event-list request. Their counts do not replace tenant
+authorization, audit attribution, or retention policy.
 Archive-state catalog filters are convenience predicates, not an authorization boundary. A future
 tenant schema must apply tenant ownership before name and archive predicates and use tenant-leading
 indexes for bounded catalog access. Catalog summaries reflect committed rows at query time and are

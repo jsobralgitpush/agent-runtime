@@ -712,6 +712,96 @@ async def test_workflow_lifecycle_event_time_filter_rejects_invalid_ranges(
     }
 
 
+async def test_workflow_lifecycle_events_in_descending_order(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workflow = await create_workflow(client)
+    foreign_workflow = await create_workflow(client)
+    base_time = datetime(2026, 12, 10, tzinfo=UTC)
+
+    events = [
+        WorkflowLifecycleEvent(
+            id="00000000-0000-0000-0000-000000000051",
+            workflow_id=workflow["id"],
+            action=WorkflowLifecycleAction.archived,
+            created_at=base_time,
+        ),
+        WorkflowLifecycleEvent(
+            id="00000000-0000-0000-0000-000000000052",
+            workflow_id=workflow["id"],
+            action=WorkflowLifecycleAction.archived,
+            created_at=base_time,
+        ),
+        WorkflowLifecycleEvent(
+            id="00000000-0000-0000-0000-000000000053",
+            workflow_id=workflow["id"],
+            action=WorkflowLifecycleAction.restored,
+            created_at=base_time + timedelta(minutes=1),
+        ),
+        WorkflowLifecycleEvent(
+            id="00000000-0000-0000-0000-000000000054",
+            workflow_id=workflow["id"],
+            action=WorkflowLifecycleAction.archived,
+            created_at=base_time + timedelta(minutes=2),
+        ),
+        WorkflowLifecycleEvent(
+            id="00000000-0000-0000-0000-000000000055",
+            workflow_id=workflow["id"],
+            action=WorkflowLifecycleAction.archived,
+            created_at=base_time + timedelta(minutes=3),
+        ),
+        WorkflowLifecycleEvent(
+            id="00000000-0000-0000-0000-000000000050",
+            workflow_id=foreign_workflow["id"],
+            action=WorkflowLifecycleAction.archived,
+            created_at=base_time + timedelta(minutes=4),
+        ),
+    ]
+    async with TestSession() as session:
+        session.add_all(events)
+        await session.commit()
+
+    url = f"/v1/workflows/{workflow['id']}/lifecycle-events"
+    params = {
+        "action": "archived",
+        "created_from": "2026-12-10T00:00:00Z",
+        "created_before": "2026-12-10T00:04:00Z",
+        "order": "desc",
+        "limit": 2,
+    }
+    first_page = await client.get(url, params=params)
+    cursor = first_page.headers.get("X-Next-Cursor")
+    second_page = await client.get(url, params={**params, "cursor": cursor})
+    invalid_order = await client.get(url, params={"order": "newest"})
+
+    assert [event["id"] for event in first_page.json()] == [
+        "00000000-0000-0000-0000-000000000055",
+        "00000000-0000-0000-0000-000000000054",
+    ]
+    assert cursor == "00000000-0000-0000-0000-000000000054"
+    assert [event["id"] for event in second_page.json()] == [
+        "00000000-0000-0000-0000-000000000052",
+        "00000000-0000-0000-0000-000000000051",
+    ]
+    assert "X-Next-Cursor" not in second_page.headers
+    assert invalid_order.status_code == 422
+
+    async with TestSession() as session:
+        monkeypatch.setattr(session.get_bind().dialect, "name", "postgresql")
+        native_page = await list_workflow_lifecycle_events(
+            workflow["id"],
+            session,
+            Response(),
+            action=WorkflowLifecycleAction.archived,
+            order="desc",
+            limit=1,
+            cursor="00000000-0000-0000-0000-000000000052",
+        )
+
+    assert [event.id for event in native_page] == ["00000000-0000-0000-0000-000000000051"]
+
+
 async def test_workflow_lifecycle_event_summary_counts_time_bounded_actions(
     client: AsyncClient,
 ) -> None:

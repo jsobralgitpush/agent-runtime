@@ -472,6 +472,7 @@ async def list_workflow_lifecycle_events(
     action: WorkflowLifecycleAction | None = None,
     created_from: datetime | None = None,
     created_before: datetime | None = None,
+    order: Literal["asc", "desc"] = "asc",
     limit: Annotated[int | None, Query(ge=1, le=100)] = None,
     cursor: Annotated[str | None, Query(max_length=36)] = None,
 ) -> list[WorkflowLifecycleEvent]:
@@ -517,36 +518,64 @@ async def list_workflow_lifecycle_events(
             )
         if is_sqlite:
             cursor_key = func.julianday(cursor_event.created_at)
-            query = query.where(
-                or_(
-                    created_key > cursor_key,
-                    and_(
-                        created_key == cursor_key,
-                        WorkflowLifecycleEvent.id > cursor_event.id,
-                    ),
+            if order == "asc":
+                query = query.where(
+                    or_(
+                        created_key > cursor_key,
+                        and_(
+                            created_key == cursor_key,
+                            WorkflowLifecycleEvent.id > cursor_event.id,
+                        ),
+                    )
                 )
-            )
+            else:
+                query = query.where(
+                    or_(
+                        created_key < cursor_key,
+                        and_(
+                            created_key == cursor_key,
+                            WorkflowLifecycleEvent.id < cursor_event.id,
+                        ),
+                    )
+                )
         else:
-            query = query.where(
-                or_(
-                    WorkflowLifecycleEvent.created_at > cursor_event.created_at,
-                    and_(
-                        WorkflowLifecycleEvent.created_at == cursor_event.created_at,
-                        WorkflowLifecycleEvent.id > cursor_event.id,
-                    ),
+            if order == "asc":
+                query = query.where(
+                    or_(
+                        WorkflowLifecycleEvent.created_at > cursor_event.created_at,
+                        and_(
+                            WorkflowLifecycleEvent.created_at == cursor_event.created_at,
+                            WorkflowLifecycleEvent.id > cursor_event.id,
+                        ),
+                    )
                 )
-            )
+            else:
+                query = query.where(
+                    or_(
+                        WorkflowLifecycleEvent.created_at < cursor_event.created_at,
+                        and_(
+                            WorkflowLifecycleEvent.created_at == cursor_event.created_at,
+                            WorkflowLifecycleEvent.id < cursor_event.id,
+                        ),
+                    )
+                )
 
     if is_sqlite:
-        query = query.order_by(
-            func.julianday(WorkflowLifecycleEvent.created_at),
-            WorkflowLifecycleEvent.id,
-        )
+        if order == "asc":
+            query = query.order_by(created_key, WorkflowLifecycleEvent.id)
+        else:
+            query = query.order_by(created_key.desc(), WorkflowLifecycleEvent.id.desc())
     else:
-        query = query.order_by(
-            WorkflowLifecycleEvent.created_at,
-            WorkflowLifecycleEvent.id,
-        )
+        if order == "asc":
+            query = query.order_by(
+                WorkflowLifecycleEvent.created_at,
+                WorkflowLifecycleEvent.id,
+            )
+        else:
+            query = query.order_by(
+                WorkflowLifecycleEvent.created_at.desc(),
+                WorkflowLifecycleEvent.id.desc(),
+            )
     if limit is None:
         return list(await session.scalars(query))
 
