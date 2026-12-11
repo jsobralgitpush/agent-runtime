@@ -169,9 +169,12 @@ idempotent, keeps the workflow and its run history visible, and blocks only new 
 `409 workflow_archived`. Runs accepted before the archive continue normally, and retrying one of
 their idempotency keys still returns the original run. Restore a definition with
 `POST /v1/workflows/<workflow-id>/restore`; restoration is idempotent, revalidates its provider and
-tool references against the current runtime, preserves existing history, and allows new runs.
+tool references against the current runtime, preserves existing history, and allows new runs. Both
+transition endpoints accept an optional JSON body such as `{"reason":"Replaced by v2"}`. A reason
+must contain 1 to 1000 characters and is stored only when the request changes lifecycle state.
 Inspect successful state transitions in chronological order with
-`GET /v1/workflows/<workflow-id>/lifecycle-events`. Idempotent no-ops do not create duplicate events.
+`GET /v1/workflows/<workflow-id>/lifecycle-events`; each event includes its optional `reason`.
+Idempotent no-ops do not create duplicate events or replace the reason on an existing event.
 Long histories can opt into keyset pagination with `limit=1..100`; follow `X-Next-Cursor` by passing
 it as `cursor` together with a limit. Use `action=archived` or `action=restored` to select one
 transition type. Bound results with the timezone-aware, half-open interval `created_from` (inclusive)
