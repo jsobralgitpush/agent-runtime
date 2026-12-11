@@ -88,6 +88,7 @@ class WorkflowLifecycleEvent(Base):
             name="workflowlifecycleaction",
         )
     )
+    reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

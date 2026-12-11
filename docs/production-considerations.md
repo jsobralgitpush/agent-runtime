@@ -115,11 +115,13 @@ Restoration is also a privileged lifecycle action. Extension revalidation proves
 providers and tools are registered in the restoring API process; it does not authorize the caller,
 probe provider health, or guarantee identical worker configuration. Use consistent deployments and
 tenant authorization before allowing archived definitions to accept new work again.
-Lifecycle events record the transition type and timestamp, but not an actor, request identity, or
-reason because those concepts do not exist in the current single-tenant API. Treat the log as state
-history rather than a complete security audit trail until authentication and tenant ownership add
-trusted actor attribution. Events predating migration 0013 cannot be reconstructed and are not
-backfilled.
+Lifecycle events record the transition type, timestamp, and an optional caller-supplied reason, but
+not an actor or request identity because those concepts do not exist in the current single-tenant
+API. The reason is untrusted operational context, not proof of who performed a transition. Do not
+put credentials or other secrets in it. Treat the log as state history rather than a complete
+security audit trail until authentication and tenant ownership add trusted actor attribution.
+Events predating migration 0013 cannot be reconstructed and are not backfilled; events predating
+migration 0019 have a null reason.
 Lifecycle event pagination cursors are navigation tokens, not authorization credentials. Future
 tenant ownership must scope both the workflow and cursor event lookup. Browser clients must expose
 `X-Next-Cursor` through CORS before they can follow bounded history pages.

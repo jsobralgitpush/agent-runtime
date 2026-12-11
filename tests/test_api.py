@@ -369,6 +369,39 @@ async def test_archive_workflow_rejects_missing_workflow(client: AsyncClient) ->
     assert response.json() == {"detail": "Workflow not found"}
 
 
+async def test_workflow_lifecycle_events_record_optional_reasons(client: AsyncClient) -> None:
+    workflow = await create_workflow(client)
+    archive_url = f"/v1/workflows/{workflow['id']}/archive"
+    restore_url = f"/v1/workflows/{workflow['id']}/restore"
+
+    archived = await client.post(archive_url, json={"reason": "Replaced by the v2 workflow"})
+    repeated_archive = await client.post(archive_url, json={"reason": "Ignored no-op reason"})
+    restored = await client.post(restore_url, json={"reason": "Rollback required"})
+
+    assert archived.status_code == 200
+    assert repeated_archive.status_code == 200
+    assert restored.status_code == 200
+    events = await client.get(f"/v1/workflows/{workflow['id']}/lifecycle-events")
+    assert [(event["action"], event["reason"]) for event in events.json()] == [
+        ("archived", "Replaced by the v2 workflow"),
+        ("restored", "Rollback required"),
+    ]
+
+
+async def test_workflow_lifecycle_reason_validation(client: AsyncClient) -> None:
+    workflow = await create_workflow(client)
+    archive_url = f"/v1/workflows/{workflow['id']}/archive"
+
+    empty = await client.post(archive_url, json={"reason": ""})
+    too_long = await client.post(archive_url, json={"reason": "x" * 1001})
+
+    assert empty.status_code == 422
+    assert too_long.status_code == 422
+    assert (await client.get(f"/v1/workflows/{workflow['id']}")).json()["archived_at"] is None
+    events = await client.get(f"/v1/workflows/{workflow['id']}/lifecycle-events")
+    assert events.json() == []
+
+
 async def test_restore_workflow_reactivates_definition_and_preserves_history(
     client: AsyncClient,
 ) -> None:

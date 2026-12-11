@@ -215,12 +215,17 @@ class WorkflowCatalogSummary(BaseModel):
     counts: WorkflowArchiveStateCounts
 
 
+class WorkflowLifecycleTransition(BaseModel):
+    reason: str | None = Field(default=None, min_length=1, max_length=1000)
+
+
 class WorkflowLifecycleEventRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
     workflow_id: str
     action: WorkflowLifecycleAction
+    reason: str | None
     created_at: datetime
 
 

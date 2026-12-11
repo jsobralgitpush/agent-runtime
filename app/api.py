@@ -38,6 +38,7 @@ from app.schemas import (
     WorkflowLifecycleActionCounts,
     WorkflowLifecycleEventRead,
     WorkflowLifecycleEventSummary,
+    WorkflowLifecycleTransition,
     WorkflowRead,
     WorkflowRecoveryEventSummary,
     WorkflowRunPage,
@@ -422,7 +423,11 @@ async def get_workflow(workflow_id: str, session: Session) -> Workflow:
 
 
 @router.post("/workflows/{workflow_id}/archive", response_model=WorkflowRead)
-async def archive_workflow(workflow_id: str, session: Session) -> Workflow:
+async def archive_workflow(
+    workflow_id: str,
+    session: Session,
+    transition: WorkflowLifecycleTransition | None = None,
+) -> Workflow:
     workflow = await _get_workflow_for_update(session, workflow_id)
     if workflow is None:
         raise HTTPException(status_code=404, detail="Workflow not found")
@@ -433,6 +438,7 @@ async def archive_workflow(workflow_id: str, session: Session) -> Workflow:
             WorkflowLifecycleEvent(
                 workflow_id=workflow.id,
                 action=WorkflowLifecycleAction.archived,
+                reason=transition.reason if transition is not None else None,
                 created_at=archived_at,
             )
         )
@@ -442,7 +448,11 @@ async def archive_workflow(workflow_id: str, session: Session) -> Workflow:
 
 
 @router.post("/workflows/{workflow_id}/restore", response_model=WorkflowRead)
-async def restore_workflow(workflow_id: str, session: Session) -> Workflow:
+async def restore_workflow(
+    workflow_id: str,
+    session: Session,
+    transition: WorkflowLifecycleTransition | None = None,
+) -> Workflow:
     workflow = await _get_workflow_for_update(session, workflow_id)
     if workflow is None:
         raise HTTPException(status_code=404, detail="Workflow not found")
@@ -453,6 +463,7 @@ async def restore_workflow(workflow_id: str, session: Session) -> Workflow:
             WorkflowLifecycleEvent(
                 workflow_id=workflow.id,
                 action=WorkflowLifecycleAction.restored,
+                reason=transition.reason if transition is not None else None,
                 created_at=datetime.now(UTC),
             )
         )

@@ -99,6 +99,9 @@ deterministic boundary with run creation: restoration commits first and the run 
 run observes archived state and is rejected. Existing run records are never replayed or changed.
 Every successful archive or restore transition appends an immutable lifecycle event in the same
 database transaction as the state change. Idempotent no-ops and failed validation append nothing.
+Callers may attach an optional reason of up to 1000 characters to the transition. The reason is
+stored on the new event in that transaction; it is nullable for body-less requests and historical
+rows, and a reason supplied to an idempotent no-op is ignored rather than changing prior history.
 The event timestamp for archival is identical to `archived_at`, and chronological lookup uses a
 workflow-scoped composite index. Optional keyset pagination follows `(created_at, id)` ascending,
 fetches one extra row, and returns the last emitted event ID in `X-Next-Cursor`; the compatibility
