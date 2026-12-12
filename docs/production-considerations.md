@@ -126,6 +126,9 @@ Lifecycle event pagination cursors are navigation tokens, not authorization cred
 tenant ownership must scope both the workflow and cursor event lookup. Browser clients must expose
 `X-Next-Cursor` through CORS before they can follow bounded history pages.
 Lifecycle action filters are operational selectors, not authorization or retention boundaries.
+Reason-presence filters distinguish annotated from unannotated rows but do not validate the reason,
+prove attribution, or establish audit completeness. Null reasons may represent historical rows or
+intentional body-less transitions rather than an operator error.
 Lifecycle time bounds require explicit RFC 3339 timezone offsets and are query constraints rather
 than retention controls. Descending traversal is a presentation choice rather than a stable
 snapshot; new events committed between pages can still change what a fresh traversal would return.

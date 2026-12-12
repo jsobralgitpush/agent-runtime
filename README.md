@@ -177,14 +177,17 @@ Inspect successful state transitions in chronological order with
 Idempotent no-ops do not create duplicate events or replace the reason on an existing event.
 Long histories can opt into keyset pagination with `limit=1..100`; follow `X-Next-Cursor` by passing
 it as `cursor` together with a limit. Use `action=archived` or `action=restored` to select one
-transition type. Bound results with the timezone-aware, half-open interval `created_from` (inclusive)
-and `created_before` (exclusive); action, time, and cursor filters compose. Set `order=desc` to
+transition type. Use `has_reason=true` to select annotated transitions or `has_reason=false` to
+find transitions without operational context. Bound results with the timezone-aware, half-open
+interval `created_from` (inclusive) and `created_before` (exclusive); action, reason presence, time,
+and cursor filters compose. Set `order=desc` to
 inspect the newest transitions first; the default `asc` order preserves chronological history.
 Repeat the same order and filters while following a cursor. Omitting `limit` preserves the complete
 list response. Retrieve lightweight operational totals with
 `GET /v1/workflows/<workflow-id>/lifecycle-events/summary`. The response includes `total` and
 explicit `archived` and `restored` counts; the same `created_from` and `created_before` bounds can
-limit the summary to an incident or reporting window.
+limit the summary to an incident or reporting window, and `has_reason` can measure annotated or
+unannotated transitions independently.
 
 Run it, replacing `<workflow-id>`:
 
