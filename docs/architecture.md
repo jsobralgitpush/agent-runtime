@@ -107,14 +107,17 @@ workflow-scoped composite index. Optional keyset pagination follows `(created_at
 fetches one extra row, and returns the last emitted event ID in `X-Next-Cursor`; the compatibility
 path without `limit` continues returning the complete history. An optional action predicate selects
 only archive or restore transitions and uses `(workflow_id, action, created_at, id)` for bounded,
-ordered access. Time filtering accepts a timezone-aware, half-open
-`[created_from, created_before)` interval, normalizes bounds to UTC, and applies them before cursor
-traversal. Callers may opt into reverse chronological traversal; cursor predicates and the event-ID
-tie-breaker reverse with the requested order while ascending order remains the compatibility
-default. Existing chronological indexes serve both filtered access paths. Lifecycle summaries
-reuse the same optional time predicates and execute one grouped count by action without loading
-event payloads. The response always includes explicit zeroes for archive and restore counts, which
-keeps its shape stable when a window contains only one action or no events.
+ordered access. An optional reason-presence predicate uses `IS NULL` or `IS NOT NULL` before cursor
+traversal and composes with action, time, and order. The workflow-scoped chronological index still
+bounds this query; no separate high-cardinality reason index is added. Time filtering accepts a
+timezone-aware, half-open `[created_from, created_before)` interval, normalizes bounds to UTC, and
+applies them before cursor traversal. Callers may opt into reverse chronological traversal; cursor
+predicates and the event-ID tie-breaker reverse with the requested order while ascending order
+remains the compatibility default. Existing chronological indexes serve both filtered access paths.
+Lifecycle summaries reuse the same optional time and reason-presence predicates and execute one
+grouped count by action without loading event payloads. The response always includes explicit
+zeroes for archive and restore counts, which keeps its shape stable when a window contains only one
+action or no events.
 
 Workflow run history uses keyset pagination ordered by `(created_at, id)` descending. The last run
 ID in a non-final page is an opaque cursor: the API reloads that row, verifies that it belongs to

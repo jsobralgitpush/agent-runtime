@@ -402,6 +402,123 @@ async def test_workflow_lifecycle_reason_validation(client: AsyncClient) -> None
     assert events.json() == []
 
 
+async def test_workflow_lifecycle_events_filter_by_reason_presence(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workflow = await create_workflow(client)
+    archive_url = f"/v1/workflows/{workflow['id']}/archive"
+    restore_url = f"/v1/workflows/{workflow['id']}/restore"
+    lifecycle_url = f"/v1/workflows/{workflow['id']}/lifecycle-events"
+
+    await client.post(archive_url, json={"reason": "First retirement"})
+    await client.post(restore_url)
+    await client.post(archive_url)
+    await client.post(restore_url, json={"reason": "Incident rollback"})
+    await client.post(archive_url, json={"reason": "Final retirement"})
+    await client.post(restore_url)
+
+    first = await client.get(
+        lifecycle_url,
+        params={"has_reason": "true", "action": "archived", "order": "desc", "limit": 1},
+    )
+    second = await client.get(
+        lifecycle_url,
+        params={
+            "has_reason": "true",
+            "action": "archived",
+            "order": "desc",
+            "limit": 1,
+            "cursor": first.headers["X-Next-Cursor"],
+        },
+    )
+    without_reason = await client.get(lifecycle_url, params={"has_reason": "false"})
+    with_reason_summary = await client.get(
+        f"{lifecycle_url}/summary", params={"has_reason": "true"}
+    )
+    without_reason_summary = await client.get(
+        f"{lifecycle_url}/summary", params={"has_reason": "false"}
+    )
+    invalid = await client.get(lifecycle_url, params={"has_reason": "sometimes"})
+
+    assert [event["reason"] for event in first.json() + second.json()] == [
+        "Final retirement",
+        "First retirement",
+    ]
+    assert "X-Next-Cursor" not in second.headers
+    assert [event["reason"] for event in without_reason.json()] == [None, None, None]
+    assert with_reason_summary.json() == {
+        "workflow_id": workflow["id"],
+        "total": 3,
+        "counts": {"archived": 2, "restored": 1},
+    }
+    assert without_reason_summary.json() == {
+        "workflow_id": workflow["id"],
+        "total": 3,
+        "counts": {"archived": 1, "restored": 2},
+    }
+    assert invalid.status_code == 422
+
+    created_from = datetime(2026, 1, 1, tzinfo=UTC)
+    created_before = datetime(2027, 1, 1, tzinfo=UTC)
+    async with TestSession() as session:
+        direct_with_reason = await list_workflow_lifecycle_events(
+            workflow["id"],
+            session,
+            Response(),
+            action=WorkflowLifecycleAction.archived,
+            has_reason=True,
+            created_from=created_from,
+            created_before=created_before,
+            order="desc",
+            limit=1,
+        )
+        direct_next_reason = await list_workflow_lifecycle_events(
+            workflow["id"],
+            session,
+            Response(),
+            action=WorkflowLifecycleAction.archived,
+            has_reason=True,
+            created_from=created_from,
+            created_before=created_before,
+            order="desc",
+            limit=1,
+            cursor=direct_with_reason[0].id,
+        )
+        direct_with_reason_summary = await summarize_workflow_lifecycle_events(
+            workflow["id"],
+            session,
+            created_from=created_from,
+            created_before=created_before,
+            has_reason=True,
+        )
+
+        monkeypatch.setattr(session.get_bind().dialect, "name", "postgresql")
+        direct_without_reason = await list_workflow_lifecycle_events(
+            workflow["id"],
+            session,
+            Response(),
+            has_reason=False,
+            created_from=created_from,
+            created_before=created_before,
+        )
+        direct_without_reason_summary = await summarize_workflow_lifecycle_events(
+            workflow["id"],
+            session,
+            created_from=created_from,
+            created_before=created_before,
+            has_reason=False,
+        )
+
+    assert [event.reason for event in direct_with_reason + direct_next_reason] == [
+        "Final retirement",
+        "First retirement",
+    ]
+    assert len(direct_without_reason) == 3
+    assert direct_with_reason_summary.total == 3
+    assert direct_without_reason_summary.total == 3
+
+
 async def test_restore_workflow_reactivates_definition_and_preserves_history(
     client: AsyncClient,
 ) -> None:

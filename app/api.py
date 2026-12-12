@@ -481,6 +481,7 @@ async def list_workflow_lifecycle_events(
     session: Session,
     response: Response,
     action: WorkflowLifecycleAction | None = None,
+    has_reason: bool | None = None,
     created_from: datetime | None = None,
     created_before: datetime | None = None,
     order: Literal["asc", "desc"] = "asc",
@@ -508,6 +509,13 @@ async def list_workflow_lifecycle_events(
     query = select(WorkflowLifecycleEvent).where(WorkflowLifecycleEvent.workflow_id == workflow_id)
     if action is not None:
         query = query.where(WorkflowLifecycleEvent.action == action)
+    if has_reason is not None:
+        reason_predicate = (
+            WorkflowLifecycleEvent.reason.is_not(None)
+            if has_reason
+            else WorkflowLifecycleEvent.reason.is_(None)
+        )
+        query = query.where(reason_predicate)
     is_sqlite = session.get_bind().dialect.name == "sqlite"
     if is_sqlite:
         created_key = func.julianday(WorkflowLifecycleEvent.created_at)
@@ -606,6 +614,7 @@ async def summarize_workflow_lifecycle_events(
     session: Session,
     created_from: datetime | None = None,
     created_before: datetime | None = None,
+    has_reason: bool | None = None,
 ) -> WorkflowLifecycleEventSummary:
     time_range_error = "invalid_workflow_lifecycle_event_time_range"
     created_from = _normalize_history_bound(created_from, "created_from", time_range_error)
@@ -621,6 +630,13 @@ async def summarize_workflow_lifecycle_events(
         raise HTTPException(status_code=404, detail="Workflow not found")
 
     conditions = [WorkflowLifecycleEvent.workflow_id == workflow_id]
+    if has_reason is not None:
+        reason_predicate = (
+            WorkflowLifecycleEvent.reason.is_not(None)
+            if has_reason
+            else WorkflowLifecycleEvent.reason.is_(None)
+        )
+        conditions.append(reason_predicate)
     if session.get_bind().dialect.name == "sqlite":
         created_key = func.julianday(WorkflowLifecycleEvent.created_at)
         if created_from is not None:
