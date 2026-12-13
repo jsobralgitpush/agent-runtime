@@ -482,6 +482,7 @@ async def list_workflow_lifecycle_events(
     response: Response,
     action: WorkflowLifecycleAction | None = None,
     has_reason: bool | None = None,
+    reason_contains: Annotated[str | None, Query(min_length=1, max_length=1000)] = None,
     created_from: datetime | None = None,
     created_before: datetime | None = None,
     order: Literal["asc", "desc"] = "asc",
@@ -516,6 +517,10 @@ async def list_workflow_lifecycle_events(
             else WorkflowLifecycleEvent.reason.is_(None)
         )
         query = query.where(reason_predicate)
+    if reason_contains is not None:
+        query = query.where(
+            WorkflowLifecycleEvent.reason.icontains(reason_contains, autoescape=True)
+        )
     is_sqlite = session.get_bind().dialect.name == "sqlite"
     if is_sqlite:
         created_key = func.julianday(WorkflowLifecycleEvent.created_at)
@@ -615,6 +620,7 @@ async def summarize_workflow_lifecycle_events(
     created_from: datetime | None = None,
     created_before: datetime | None = None,
     has_reason: bool | None = None,
+    reason_contains: Annotated[str | None, Query(min_length=1, max_length=1000)] = None,
 ) -> WorkflowLifecycleEventSummary:
     time_range_error = "invalid_workflow_lifecycle_event_time_range"
     created_from = _normalize_history_bound(created_from, "created_from", time_range_error)
@@ -637,6 +643,8 @@ async def summarize_workflow_lifecycle_events(
             else WorkflowLifecycleEvent.reason.is_(None)
         )
         conditions.append(reason_predicate)
+    if reason_contains is not None:
+        conditions.append(WorkflowLifecycleEvent.reason.icontains(reason_contains, autoescape=True))
     if session.get_bind().dialect.name == "sqlite":
         created_key = func.julianday(WorkflowLifecycleEvent.created_at)
         if created_from is not None:

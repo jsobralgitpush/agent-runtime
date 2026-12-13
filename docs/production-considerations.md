@@ -129,6 +129,10 @@ Lifecycle action filters are operational selectors, not authorization or retenti
 Reason-presence filters distinguish annotated from unannotated rows but do not validate the reason,
 prove attribution, or establish audit completeness. Null reasons may represent historical rows or
 intentional body-less transitions rather than an operator error.
+Reason substring search is case-insensitive and escapes SQL wildcard characters, but it remains an
+unindexed scan within one workflow's lifecycle history. Monitor latency and consider a dedicated
+search strategy if individual workflows accumulate large histories. Search results still contain
+untrusted caller-supplied text and must remain subject to the same access controls as full history.
 Lifecycle time bounds require explicit RFC 3339 timezone offsets and are query constraints rather
 than retention controls. Descending traversal is a presentation choice rather than a stable
 snapshot; new events committed between pages can still change what a fresh traversal would return.

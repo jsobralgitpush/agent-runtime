@@ -519,6 +519,72 @@ async def test_workflow_lifecycle_events_filter_by_reason_presence(
     assert direct_without_reason_summary.total == 3
 
 
+async def test_workflow_lifecycle_events_search_reasons(client: AsyncClient) -> None:
+    workflow = await create_workflow(client)
+    archive_url = f"/v1/workflows/{workflow['id']}/archive"
+    restore_url = f"/v1/workflows/{workflow['id']}/restore"
+    lifecycle_url = f"/v1/workflows/{workflow['id']}/lifecycle-events"
+
+    await client.post(archive_url, json={"reason": "Replaced by V2"})
+    await client.post(restore_url, json={"reason": "Rollback after provider incident"})
+    await client.post(archive_url, json={"reason": "V2 permanently retired"})
+    await client.post(restore_url)
+    await client.post(archive_url, json={"reason": "Exceeded 50% cost"})
+    await client.post(restore_url, json={"reason": "Runbook_v3"})
+
+    first = await client.get(
+        lifecycle_url,
+        params={"reason_contains": "v2", "action": "archived", "order": "desc", "limit": 1},
+    )
+    second = await client.get(
+        lifecycle_url,
+        params={
+            "reason_contains": "V2",
+            "action": "archived",
+            "order": "desc",
+            "limit": 1,
+            "cursor": first.headers["X-Next-Cursor"],
+        },
+    )
+    literal_wildcard = await client.get(lifecycle_url, params={"reason_contains": "50%"})
+    literal_underscore = await client.get(lifecycle_url, params={"reason_contains": "book_v"})
+    impossible_presence = await client.get(
+        lifecycle_url,
+        params={"reason_contains": "v2", "has_reason": "false"},
+    )
+    summary = await client.get(
+        f"{lifecycle_url}/summary",
+        params={"reason_contains": "PROVIDER"},
+    )
+    invalid = await client.get(lifecycle_url, params={"reason_contains": ""})
+
+    assert [event["reason"] for event in first.json() + second.json()] == [
+        "V2 permanently retired",
+        "Replaced by V2",
+    ]
+    assert "X-Next-Cursor" not in second.headers
+    assert [event["reason"] for event in literal_wildcard.json()] == ["Exceeded 50% cost"]
+    assert [event["reason"] for event in literal_underscore.json()] == ["Runbook_v3"]
+    assert impossible_presence.json() == []
+    assert summary.json() == {
+        "workflow_id": workflow["id"],
+        "total": 1,
+        "counts": {"archived": 0, "restored": 1},
+    }
+    assert invalid.status_code == 422
+
+    async with TestSession() as session:
+        direct_events = await list_workflow_lifecycle_events(
+            workflow["id"], session, Response(), reason_contains="v2"
+        )
+        direct_summary = await summarize_workflow_lifecycle_events(
+            workflow["id"], session, reason_contains="provider"
+        )
+
+    assert len(direct_events) == 2
+    assert direct_summary.total == 1
+
+
 async def test_restore_workflow_reactivates_definition_and_preserves_history(
     client: AsyncClient,
 ) -> None:
