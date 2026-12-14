@@ -1181,6 +1181,68 @@ async def test_list_workflows_filters_by_exact_name(client: AsyncClient) -> None
     assert (await client.get("/v1/workflows", params={"name": "Missing"})).json() == []
 
 
+async def test_workflow_catalog_searches_names(client: AsyncClient) -> None:
+    created: dict[str, dict[str, object]] = {}
+    for name in ("Reliable Writer", "Writer Helper", "Reader 50%", "Reader_v2", "Other"):
+        response = await client.post(
+            "/v1/workflows",
+            json={
+                "name": name,
+                "definition": {"steps": [{"key": "draft", "type": "llm"}]},
+            },
+        )
+        assert response.status_code == 201
+        created[name] = response.json()
+
+    archived = await client.post(f"/v1/workflows/{created['Writer Helper']['id']}/archive")
+    assert archived.status_code == 200
+
+    writers = await client.get("/v1/workflows", params={"name_contains": "WRITER"})
+    first = await client.get("/v1/workflows", params={"name_contains": "writer", "limit": 1})
+    second = await client.get(
+        "/v1/workflows",
+        params={
+            "name_contains": "writer",
+            "limit": 1,
+            "cursor": first.headers["X-Next-Cursor"],
+        },
+    )
+    archived_writers = await client.get(
+        "/v1/workflows",
+        params={"name_contains": "writer", "archived": "true"},
+    )
+    literal_percent = await client.get("/v1/workflows", params={"name_contains": "50%"})
+    literal_underscore = await client.get("/v1/workflows", params={"name_contains": "Reader_"})
+    exact_conflict = await client.get(
+        "/v1/workflows",
+        params={"name": "Reliable Writer", "name_contains": "helper"},
+    )
+    summary = await client.get("/v1/workflows/summary", params={"name_contains": "writer"})
+    invalid = await client.get("/v1/workflows", params={"name_contains": ""})
+    oversized = await client.get("/v1/workflows", params={"name_contains": "x" * 121})
+
+    assert {workflow["name"] for workflow in writers.json()} == {
+        "Reliable Writer",
+        "Writer Helper",
+    }
+    assert first.json() + second.json() == writers.json()
+    assert "X-Next-Cursor" not in second.headers
+    assert archived_writers.json() == [archived.json()]
+    assert [workflow["name"] for workflow in literal_percent.json()] == ["Reader 50%"]
+    assert [workflow["name"] for workflow in literal_underscore.json()] == ["Reader_v2"]
+    assert exact_conflict.json() == []
+    assert summary.json() == {"total": 2, "counts": {"active": 1, "archived": 1}}
+    assert invalid.status_code == 422
+    assert oversized.status_code == 422
+
+    async with TestSession() as session:
+        direct = await list_workflows(session, Response(), name_contains="writer")
+        direct_summary = await summarize_workflows(session, name_contains="writer")
+
+    assert len(direct) == 2
+    assert direct_summary.total == 2
+
+
 async def test_list_workflows_filters_by_creation_idempotency_key(
     client: AsyncClient,
 ) -> None:
