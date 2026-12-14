@@ -157,6 +157,9 @@ than reporting snapshots or authorization controls.
 Workflow names are labels rather than authorization capabilities. Exact-name catalog lookup must
 remain tenant-scoped once ownership is introduced, and clients must use the returned workflow ID
 for later operations because multiple workflows may share a name.
+Partial-name search escapes wildcard input but remains an unindexed case-insensitive scan. Apply
+tenant ownership before the predicate, monitor catalog-search latency, and consider a dedicated
+search index if tenant catalogs grow large. Names returned by search are still untrusted labels.
 Run-history cursors are run IDs, not authorization capabilities. Validate workflow and cursor
 ownership inside the tenant boundary, retain the 100-item page limit, and define retention or
 archival before histories grow without bound.

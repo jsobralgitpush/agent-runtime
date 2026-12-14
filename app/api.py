@@ -236,6 +236,7 @@ async def list_workflows(
     session: Session,
     response: Response,
     name: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+    name_contains: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     idempotency_key: Annotated[str | None, Query(min_length=1, max_length=255)] = None,
     archived: bool | None = None,
     created_from: datetime | None = None,
@@ -280,6 +281,8 @@ async def list_workflows(
     is_sqlite = session.get_bind().dialect.name == "sqlite"
     if name is not None:
         query = query.where(Workflow.name == name)
+    if name_contains is not None:
+        query = query.where(Workflow.name.icontains(name_contains, autoescape=True))
     if idempotency_key is not None:
         query = query.where(Workflow.idempotency_key == idempotency_key)
     if archived is True:
@@ -350,6 +353,7 @@ async def list_workflows(
 async def summarize_workflows(
     session: Session,
     name: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+    name_contains: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     created_from: datetime | None = None,
     created_before: datetime | None = None,
     archived_from: datetime | None = None,
@@ -384,6 +388,8 @@ async def summarize_workflows(
     query = select(archived_state, func.count(Workflow.id)).group_by(archived_state)
     if name is not None:
         query = query.where(Workflow.name == name)
+    if name_contains is not None:
+        query = query.where(Workflow.name.icontains(name_contains, autoescape=True))
     if session.get_bind().dialect.name == "sqlite":
         created_key = func.julianday(Workflow.created_at)
         archived_key = func.julianday(Workflow.archived_at)
