@@ -243,6 +243,7 @@ async def list_workflows(
     created_before: datetime | None = None,
     archived_from: datetime | None = None,
     archived_before: datetime | None = None,
+    order: Literal["asc", "desc"] = "desc",
     limit: Annotated[int | None, Query(ge=1, le=100)] = None,
     cursor: Annotated[str | None, Query(max_length=36)] = None,
 ) -> list[Workflow]:
@@ -318,25 +319,48 @@ async def list_workflows(
             )
         if is_sqlite:
             cursor_key = func.julianday(cursor_workflow.created_at)
-            query = query.where(
-                or_(
-                    created_key < cursor_key,
-                    and_(created_key == cursor_key, Workflow.id < cursor_workflow.id),
+            if order == "asc":
+                query = query.where(
+                    or_(
+                        created_key > cursor_key,
+                        and_(created_key == cursor_key, Workflow.id > cursor_workflow.id),
+                    )
                 )
-            )
+            else:
+                query = query.where(
+                    or_(
+                        created_key < cursor_key,
+                        and_(created_key == cursor_key, Workflow.id < cursor_workflow.id),
+                    )
+                )
         else:
-            query = query.where(
-                or_(
-                    Workflow.created_at < cursor_workflow.created_at,
-                    and_(
-                        Workflow.created_at == cursor_workflow.created_at,
-                        Workflow.id < cursor_workflow.id,
-                    ),
+            if order == "asc":
+                query = query.where(
+                    or_(
+                        Workflow.created_at > cursor_workflow.created_at,
+                        and_(
+                            Workflow.created_at == cursor_workflow.created_at,
+                            Workflow.id > cursor_workflow.id,
+                        ),
+                    )
                 )
-            )
+            else:
+                query = query.where(
+                    or_(
+                        Workflow.created_at < cursor_workflow.created_at,
+                        and_(
+                            Workflow.created_at == cursor_workflow.created_at,
+                            Workflow.id < cursor_workflow.id,
+                        ),
+                    )
+                )
 
-    if is_sqlite:
+    if is_sqlite and order == "asc":
+        query = query.order_by(func.julianday(Workflow.created_at), Workflow.id)
+    elif is_sqlite:
         query = query.order_by(func.julianday(Workflow.created_at).desc(), Workflow.id.desc())
+    elif order == "asc":
+        query = query.order_by(Workflow.created_at, Workflow.id)
     else:
         query = query.order_by(Workflow.created_at.desc(), Workflow.id.desc())
     if limit is None:

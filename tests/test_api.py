@@ -1548,6 +1548,66 @@ async def test_list_workflows_supports_opt_in_cursor_pagination(client: AsyncCli
     assert "X-Next-Cursor" not in final_page.headers
 
 
+async def test_list_workflows_supports_ascending_order_with_cursor(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base_time = datetime(2026, 1, 2, tzinfo=UTC)
+    workflow_ids = [f"00000000-0000-0000-0000-0000000001{index:02d}" for index in range(1, 5)]
+    async with TestSession() as session:
+        session.add_all(
+            [
+                Workflow(
+                    id=workflow_id,
+                    name="Ascending catalog",
+                    description=str(index),
+                    definition={"steps": [{"key": "draft", "type": "llm"}]},
+                    created_at=base_time + timedelta(minutes=max(index - 2, 0)),
+                )
+                for index, workflow_id in enumerate(workflow_ids)
+            ]
+        )
+        await session.commit()
+
+    default_order = await client.get(
+        "/v1/workflows",
+        params={"name": "Ascending catalog"},
+    )
+    first_page = await client.get(
+        "/v1/workflows",
+        params={"name": "Ascending catalog", "order": "asc", "limit": 2},
+    )
+    cursor = first_page.headers.get("X-Next-Cursor")
+    second_page = await client.get(
+        "/v1/workflows",
+        params={
+            "name": "Ascending catalog",
+            "order": "asc",
+            "limit": 2,
+            "cursor": cursor,
+        },
+    )
+
+    assert [workflow["id"] for workflow in default_order.json()] == list(reversed(workflow_ids))
+    assert [workflow["id"] for workflow in first_page.json()] == workflow_ids[:2]
+    assert cursor == workflow_ids[1]
+    assert [workflow["id"] for workflow in second_page.json()] == workflow_ids[2:]
+    assert "X-Next-Cursor" not in second_page.headers
+
+    async with TestSession() as session:
+        monkeypatch.setattr(session.get_bind().dialect, "name", "postgresql")
+        native_page = await list_workflows(
+            session,
+            Response(),
+            name="Ascending catalog",
+            order="asc",
+            limit=2,
+            cursor=workflow_ids[1],
+        )
+
+    assert [workflow.id for workflow in native_page] == workflow_ids[2:]
+
+
 async def test_list_workflows_filters_by_creation_time_with_catalog_filters_and_cursor(
     client: AsyncClient,
 ) -> None:
@@ -1768,6 +1828,7 @@ async def test_list_workflows_rejects_invalid_pagination(client: AsyncClient) ->
     assert invalid_cursor.json() == {"detail": {"code": "invalid_workflow_cursor"}}
     assert (await client.get("/v1/workflows", params={"limit": 0})).status_code == 422
     assert (await client.get("/v1/workflows", params={"limit": 101})).status_code == 422
+    assert (await client.get("/v1/workflows", params={"order": "oldest"})).status_code == 422
 
 
 async def test_summarize_workflow_runs_counts_statuses_without_loading_history(
