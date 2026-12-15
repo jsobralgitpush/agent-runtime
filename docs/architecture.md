@@ -71,9 +71,11 @@ returns at most one workflow, allowing a client to recover a lost creation respo
 resubmitting the definition. An optional `archived` boolean applies `IS NULL` or `IS NOT NULL` to
 the archive timestamp and can be combined with all catalog predicates. The archive-state index
 bounds those catalog scans.
-Optional keyset pagination orders the catalog by `(created_at, id)` descending and returns the next
-exclusive workflow-ID cursor in an HTTP header. It composes with these filters and is enabled only
-when the client supplies a bounded `limit`; omitting `limit` preserves the original list response.
+Optional keyset pagination orders the catalog by `(created_at, id)` descending by default and
+returns the next exclusive workflow-ID cursor in an HTTP header. Callers may choose ascending order;
+the creation-time predicate and workflow-ID tie-breaker reverse together so equal timestamps remain
+deterministic. Pagination composes with these filters and is enabled only when the client supplies
+a bounded `limit`; omitting `limit` preserves the original list response.
 Creation-time filtering accepts a timezone-aware, half-open `[created_from, created_before)`
 interval, normalizes bounds to UTC, and applies them before cursor traversal. SQLite normalizes
 timestamp comparisons with `julianday`; PostgreSQL keeps native indexed comparisons. The existing

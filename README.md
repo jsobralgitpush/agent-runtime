@@ -157,7 +157,8 @@ only workflows accepting new runs, or `archived=true` to inspect retired definit
 filter can be combined with either name predicate; omitting it preserves the full catalog. Large
 catalogs can opt into keyset pagination with `limit=1..100`. When another page exists, the response
 includes its opaque workflow ID in `X-Next-Cursor`; pass that value as `cursor` together with
-`limit`. Omitting
+`limit`. Results are newest-first by default; set `order=asc` for oldest-first traversal and repeat
+the same order while following a cursor. Omitting
 `limit` preserves the original unbounded list for existing clients. Retrieve catalog totals without
 loading workflow definitions with `GET /v1/workflows/summary`; it returns explicit `active` and
 `archived` counts, and accepts the same exact `name` and time filters as the catalog. The summary
@@ -166,7 +167,8 @@ catalog results and summaries with the timezone-aware, half-open interval `creat
 and `created_before` (exclusive). Use `archived_from` and `archived_before` with the same interval
 semantics to select workflows or summary totals by archive time; these bounds naturally exclude
 active workflows, so a bounded summary reports an explicit active count of zero.
-Creation time, archive time, exact or partial name, archive state, and cursor filters compose.
+Creation time, archive time, exact or partial name, archive state, sort order, and cursor filters
+compose.
 
 Archive an obsolete definition with `POST /v1/workflows/<workflow-id>/archive`. Archiving is
 idempotent, keeps the workflow and its run history visible, and blocks only new runs with
