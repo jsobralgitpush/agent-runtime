@@ -129,9 +129,11 @@ before the same aggregation. The response always includes explicit
 zeroes for archive and restore counts, which keeps its shape stable when a window contains only one
 action or no events.
 
-Workflow run history uses keyset pagination ordered by `(created_at, id)` descending. The last run
-ID in a non-final page is an opaque cursor: the API reloads that row, verifies that it belongs to
-the requested workflow, then queries strictly older rows. A composite database index on
+Workflow run history uses keyset pagination ordered by `(created_at, id)` descending by default.
+Callers may choose ascending order; the creation-time predicate and run-ID tie-breaker reverse
+together so equal timestamps remain deterministic. The last run ID in a non-final page is an opaque
+cursor: the API reloads that row, verifies that it belongs to the requested workflow, then queries
+strictly beyond it in the selected direction. A composite database index on
 `(workflow_id, created_at, id)` supports the bounded query without offset scans. Each page eagerly
 loads step history so it has the same response contract as direct run lookup.
 An optional lifecycle-status set is applied before the keyset boundary. The unfiltered query uses

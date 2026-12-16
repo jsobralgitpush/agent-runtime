@@ -268,10 +268,11 @@ reference occupying the entire value preserves JSON types; references embedded i
 stringified. Supplying a key does not make a tool idempotent by itself—the downstream operation must
 enforce it.
 
-Run history is available from `GET /v1/workflows/<workflow-id>/runs`. Results are ordered newest
-first and include the same step telemetry as direct run lookup. The response contains up to 20
-items by default, accepts `limit` from 1 to 100, and returns `next_cursor` when another page exists.
-Pass that opaque run ID as `cursor` on the next request; cursors are valid only for their workflow.
+Run history is available from `GET /v1/workflows/<workflow-id>/runs`. Results include the same step
+telemetry as direct run lookup and are newest-first by default; set `order=asc` to traverse oldest
+runs first. The response contains up to 20 items by default, accepts `limit` from 1 to 100, and
+returns `next_cursor` when another page exists. Pass that opaque run ID as `cursor` on the next
+request; cursors are valid only for their workflow. Repeat the same order while following a cursor.
 Use the optional `status` query parameter to select lifecycle states: `pending`, `running`,
 `waiting`, `completed`, or `failed`. Repeat the parameter to combine states, such as
 `?status=pending&status=running&status=waiting`, and keep the same values while following a cursor.

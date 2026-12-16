@@ -164,7 +164,9 @@ tenant ownership before the predicate, monitor catalog-search latency, and consi
 search index if tenant catalogs grow large. Names returned by search are still untrusted labels.
 Run-history cursors are run IDs, not authorization capabilities. Validate workflow and cursor
 ownership inside the tenant boundary, retain the 100-item page limit, and define retention or
-archival before histories grow without bound.
+archival before histories grow without bound. Clients must repeat the selected order with every
+cursor request. Ascending and descending pages are committed-row views rather than immutable
+snapshots, so concurrent run creation can affect later or fresh traversals.
 Idempotency keys are also not authorization capabilities. Scope exact-key lookups to the
 authenticated tenant and avoid embedding secrets or personal data in client-generated keys. The
 current workflow-creation key is globally unique only because tenancy is not implemented; future
