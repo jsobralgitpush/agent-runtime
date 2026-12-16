@@ -724,6 +724,7 @@ async def list_workflow_runs(
     created_before: datetime | None = None,
     completed_from: datetime | None = None,
     completed_before: datetime | None = None,
+    order: Literal["asc", "desc"] = "desc",
 ) -> WorkflowRunPage:
     created_from = _normalize_history_bound(created_from, "created_from")
     created_before = _normalize_history_bound(created_before, "created_before")
@@ -760,23 +761,33 @@ async def list_workflow_runs(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail={"code": "invalid_run_cursor"},
             )
-        conditions.append(
-            or_(
-                WorkflowRun.created_at < cursor_run.created_at,
-                and_(
-                    WorkflowRun.created_at == cursor_run.created_at,
-                    WorkflowRun.id < cursor_run.id,
-                ),
+        if order == "asc":
+            conditions.append(
+                or_(
+                    WorkflowRun.created_at > cursor_run.created_at,
+                    and_(
+                        WorkflowRun.created_at == cursor_run.created_at,
+                        WorkflowRun.id > cursor_run.id,
+                    ),
+                )
             )
-        )
+        else:
+            conditions.append(
+                or_(
+                    WorkflowRun.created_at < cursor_run.created_at,
+                    and_(
+                        WorkflowRun.created_at == cursor_run.created_at,
+                        WorkflowRun.id < cursor_run.id,
+                    ),
+                )
+            )
 
-    query = (
-        select(WorkflowRun)
-        .where(*conditions)
-        .options(selectinload(WorkflowRun.steps))
-        .order_by(WorkflowRun.created_at.desc(), WorkflowRun.id.desc())
-        .limit(limit + 1)
-    )
+    query = select(WorkflowRun).where(*conditions).options(selectinload(WorkflowRun.steps))
+    if order == "asc":
+        query = query.order_by(WorkflowRun.created_at, WorkflowRun.id)
+    else:
+        query = query.order_by(WorkflowRun.created_at.desc(), WorkflowRun.id.desc())
+    query = query.limit(limit + 1)
     runs = list(await session.scalars(query))
     items = runs[:limit]
     next_cursor = items[-1].id if len(runs) > limit else None

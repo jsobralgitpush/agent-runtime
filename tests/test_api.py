@@ -12,6 +12,7 @@ from app.api import (
     list_run_recovery_events,
     list_workflow_lifecycle_events,
     list_workflow_recovery_events,
+    list_workflow_runs,
     list_workflows,
     restore_workflow,
     summarize_run_recovery_events,
@@ -2840,6 +2841,62 @@ async def test_list_workflow_runs_uses_stable_cursor_pagination(client: AsyncCli
         "publish",
     ]
     assert second_page.json()["next_cursor"] is None
+
+
+async def test_list_workflow_runs_supports_ascending_order_with_cursor(
+    client: AsyncClient,
+) -> None:
+    workflow = await create_workflow(client)
+    run_url = f"/v1/workflows/{workflow['id']}/runs"
+    base_time = datetime(2026, 1, 2, tzinfo=UTC)
+    run_ids = [f"00000000-0000-0000-0000-0000000002{index:02d}" for index in range(1, 5)]
+    async with TestSession() as session:
+        session.add_all(
+            [
+                WorkflowRun(
+                    id=run_id,
+                    workflow_id=workflow["id"],
+                    inputs={"index": index},
+                    created_at=base_time + timedelta(minutes=max(index - 2, 0)),
+                )
+                for index, run_id in enumerate(run_ids)
+            ]
+        )
+        await session.commit()
+
+    default_order = await client.get(run_url, params={"limit": 10})
+    first_page = await client.get(run_url, params={"order": "asc", "limit": 2})
+    second_page = await client.get(
+        run_url,
+        params={
+            "order": "asc",
+            "limit": 2,
+            "cursor": first_page.json()["next_cursor"],
+        },
+    )
+    invalid_order = await client.get(run_url, params={"order": "oldest"})
+
+    assert default_order.status_code == 200
+    assert first_page.status_code == 200
+    assert second_page.status_code == 200
+    assert [item["id"] for item in default_order.json()["items"]] == list(reversed(run_ids))
+    assert [item["id"] for item in first_page.json()["items"]] == run_ids[:2]
+    assert first_page.json()["next_cursor"] == run_ids[1]
+    assert [item["id"] for item in second_page.json()["items"]] == run_ids[2:]
+    assert second_page.json()["next_cursor"] is None
+    assert invalid_order.status_code == 422
+
+    async with TestSession() as session:
+        direct_page = await list_workflow_runs(
+            str(workflow["id"]),
+            session,
+            limit=2,
+            cursor=run_ids[1],
+            order="asc",
+        )
+
+    assert [item.id for item in direct_page.items] == run_ids[2:]
+    assert direct_page.next_cursor is None
 
 
 async def test_list_workflow_runs_rejects_foreign_cursor(client: AsyncClient) -> None:
