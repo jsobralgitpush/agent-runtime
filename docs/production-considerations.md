@@ -162,6 +162,9 @@ for later operations because multiple workflows may share a name.
 Partial-name search escapes wildcard input but remains an unindexed case-insensitive scan. Apply
 tenant ownership before the predicate, monitor catalog-search latency, and consider a dedicated
 search index if tenant catalogs grow large. Names returned by search are still untrusted labels.
+Description presence is catalog metadata, not evidence that documentation is complete, current, or
+safe to expose. Apply tenant authorization before the predicate and treat returned descriptions as
+untrusted text. The filter deliberately adds no low-selectivity presence index.
 Run-history cursors are run IDs, not authorization capabilities. Validate workflow and cursor
 ownership inside the tenant boundary, retain the 100-item page limit, and define retention or
 archival before histories grow without bound. Clients must repeat the selected order with every

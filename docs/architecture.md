@@ -68,9 +68,11 @@ wildcard characters. It composes with exact name and other catalog predicates, b
 scans the selected catalog because a leading wildcard cannot use the conventional name B-tree.
 An optional exact `idempotency_key` filter reuses the database-enforced unique index and
 returns at most one workflow, allowing a client to recover a lost creation response without
-resubmitting the definition. An optional `archived` boolean applies `IS NULL` or `IS NOT NULL` to
-the archive timestamp and can be combined with all catalog predicates. The archive-state index
-bounds those catalog scans.
+resubmitting the definition. An optional description-presence predicate applies `IS NULL` or
+`IS NOT NULL` to the nullable description and composes with every catalog predicate. It reuses the
+selected catalog scan rather than adding a low-selectivity presence index. An optional `archived`
+boolean applies the same null checks to the archive timestamp. The archive-state index bounds those
+catalog scans.
 Optional keyset pagination orders the catalog by `(created_at, id)` descending by default and
 returns the next exclusive workflow-ID cursor in an HTTP header. Callers may choose ascending order;
 the creation-time predicate and workflow-ID tie-breaker reverse together so equal timestamps remain
@@ -88,11 +90,13 @@ pagination, although uniqueness means it can never produce a next-page cursor.
 Catalog summaries use one grouped count by archive state without materializing workflow definitions.
 They always return explicit active and archived zeroes, and the optional exact-name predicate uses
 the same semantics and index as catalog listing. Partial-name search applies before the same grouped
-count with the listing endpoint's case-insensitive, escaped semantics. Optional creation-time bounds
+count with the listing endpoint's case-insensitive, escaped semantics. Description presence also
+applies before aggregation. Optional creation-time bounds
 reuse the catalog's half-open, timezone-aware interval and SQLite normalization before the grouped
 count. Optional archive-time bounds apply the same interval to `archived_at` before aggregation.
 Because null archive timestamps cannot match either bound, an archive-bounded summary reports an
-explicit active count of zero. Creation time, archive time, and exact or partial name compose.
+explicit active count of zero. Creation time, archive time, exact or partial name, and description
+presence compose.
 
 Archiving adds a timestamp to an immutable workflow definition rather than deleting it. The archive
 endpoint and run creation both lock the workflow row, establishing a clear boundary under concurrent

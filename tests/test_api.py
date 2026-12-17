@@ -1244,6 +1244,109 @@ async def test_workflow_catalog_searches_names(client: AsyncClient) -> None:
     assert direct_summary.total == 2
 
 
+async def test_workflow_catalog_filters_description_presence(client: AsyncClient) -> None:
+    created: list[dict[str, object]] = []
+    for description in ("Operational notes", None, "Retired notes", None):
+        payload: dict[str, object] = {
+            "name": "Description coverage",
+            "definition": {"steps": [{"key": "draft", "type": "llm"}]},
+        }
+        if description is not None:
+            payload["description"] = description
+        response = await client.post("/v1/workflows", json=payload)
+        assert response.status_code == 201
+        created.append(response.json())
+
+    for workflow in created[2:]:
+        archived = await client.post(f"/v1/workflows/{workflow['id']}/archive")
+        assert archived.status_code == 200
+
+    base_time = datetime(2026, 1, 2, tzinfo=UTC)
+    async with TestSession() as session:
+        for index, workflow_data in enumerate(created):
+            workflow = await session.get(Workflow, workflow_data["id"])
+            assert workflow is not None
+            workflow.created_at = base_time + timedelta(minutes=index)
+        await session.commit()
+
+    first = await client.get(
+        "/v1/workflows",
+        params={
+            "name": "Description coverage",
+            "has_description": "true",
+            "order": "asc",
+            "limit": 1,
+        },
+    )
+    second = await client.get(
+        "/v1/workflows",
+        params={
+            "name": "Description coverage",
+            "has_description": "true",
+            "order": "asc",
+            "limit": 1,
+            "cursor": first.headers["X-Next-Cursor"],
+        },
+    )
+    active_without_description = await client.get(
+        "/v1/workflows",
+        params={
+            "name": "Description coverage",
+            "has_description": "false",
+            "archived": "false",
+        },
+    )
+    described_summary = await client.get(
+        "/v1/workflows/summary",
+        params={"name": "Description coverage", "has_description": "true"},
+    )
+    undescribed_summary = await client.get(
+        "/v1/workflows/summary",
+        params={"name": "Description coverage", "has_description": "false"},
+    )
+    invalid = await client.get("/v1/workflows", params={"has_description": "unknown"})
+
+    assert [workflow["id"] for workflow in first.json()] == [created[0]["id"]]
+    assert first.headers["X-Next-Cursor"] == created[0]["id"]
+    assert [workflow["id"] for workflow in second.json()] == [created[2]["id"]]
+    assert "X-Next-Cursor" not in second.headers
+    assert [workflow["id"] for workflow in active_without_description.json()] == [created[1]["id"]]
+    assert described_summary.json() == {"total": 2, "counts": {"active": 1, "archived": 1}}
+    assert undescribed_summary.json() == {"total": 2, "counts": {"active": 1, "archived": 1}}
+    assert invalid.status_code == 422
+
+    async with TestSession() as session:
+        direct_described = await list_workflows(
+            session,
+            Response(),
+            name="Description coverage",
+            has_description=True,
+            order="asc",
+        )
+        direct_undescribed = await list_workflows(
+            session,
+            Response(),
+            name="Description coverage",
+            has_description=False,
+            order="asc",
+        )
+        direct_described_summary = await summarize_workflows(
+            session,
+            name="Description coverage",
+            has_description=True,
+        )
+        direct_undescribed_summary = await summarize_workflows(
+            session,
+            name="Description coverage",
+            has_description=False,
+        )
+
+    assert [workflow.id for workflow in direct_described] == [created[0]["id"], created[2]["id"]]
+    assert [workflow.id for workflow in direct_undescribed] == [created[1]["id"], created[3]["id"]]
+    assert direct_described_summary.total == 2
+    assert direct_undescribed_summary.total == 2
+
+
 async def test_list_workflows_filters_by_creation_idempotency_key(
     client: AsyncClient,
 ) -> None:
