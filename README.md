@@ -285,14 +285,17 @@ Use `completed_from` and `completed_before` with the same interval and timezone 
 that became terminal during a period. Pending, running, and waiting runs have no completion time and
 are therefore excluded whenever either completion bound is present.
 Use `idempotency_key` for an exact, workflow-scoped lookup after a client loses the original create
-response. A missing key returns an empty page; the filter never creates or re-executes a run.
+response. Use `has_idempotency_key=true` to select keyed runs or `has_idempotency_key=false` to find
+runs created without a key. A missing exact key returns an empty page; these filters never create or
+re-execute a run. Repeat the presence filter while following `next_cursor`.
 
 Use `GET /v1/workflows/<workflow-id>/runs/summary` for a lightweight operational view. It returns
 the total run count plus explicit counts for every lifecycle status without loading run inputs,
 outputs, errors, or step telemetry. Apply the same optional `created_from` and `created_before`
 half-open interval to produce creation-bounded totals, or `completed_from` and `completed_before`
-to count runs that became terminal during a period. Creation and completion bounds may be combined.
-Counts are current at query time rather than a transactional snapshot shared with later requests.
+to count runs that became terminal during a period. Apply `has_idempotency_key` to count keyed or
+unkeyed runs by lifecycle status. Creation and completion bounds may be combined. Counts are current
+at query time rather than a transactional snapshot shared with later requests.
 
 Steps may declare `depends_on` keys and can appear in any declaration order. The runtime rejects
 unknown, duplicate, self-referential, and cyclic dependencies before persistence, then executes a

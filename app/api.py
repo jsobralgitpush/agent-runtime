@@ -729,6 +729,7 @@ async def list_workflow_runs(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     cursor: Annotated[str | None, Query(max_length=36)] = None,
     idempotency_key: Annotated[str | None, Query(max_length=255)] = None,
+    has_idempotency_key: bool | None = None,
     run_statuses: Annotated[list[RunStatus] | None, Query(alias="status")] = None,
     created_from: datetime | None = None,
     created_before: datetime | None = None,
@@ -749,6 +750,10 @@ async def list_workflow_runs(
     conditions = [WorkflowRun.workflow_id == workflow_id]
     if idempotency_key is not None:
         conditions.append(WorkflowRun.idempotency_key == idempotency_key)
+    if has_idempotency_key is True:
+        conditions.append(WorkflowRun.idempotency_key.is_not(None))
+    elif has_idempotency_key is False:
+        conditions.append(WorkflowRun.idempotency_key.is_(None))
     if run_statuses is not None:
         conditions.append(WorkflowRun.status.in_(run_statuses))
     if created_from is not None:
@@ -815,6 +820,7 @@ async def summarize_workflow_runs(
     created_before: datetime | None = None,
     completed_from: datetime | None = None,
     completed_before: datetime | None = None,
+    has_idempotency_key: bool | None = None,
 ) -> WorkflowRunSummary:
     created_from = _normalize_history_bound(created_from, "created_from")
     created_before = _normalize_history_bound(created_before, "created_before")
@@ -827,6 +833,10 @@ async def summarize_workflow_runs(
         raise HTTPException(status_code=404, detail="Workflow not found")
 
     conditions = [WorkflowRun.workflow_id == workflow_id]
+    if has_idempotency_key is True:
+        conditions.append(WorkflowRun.idempotency_key.is_not(None))
+    elif has_idempotency_key is False:
+        conditions.append(WorkflowRun.idempotency_key.is_(None))
     if created_from is not None:
         conditions.append(WorkflowRun.created_at >= created_from)
     if created_before is not None:

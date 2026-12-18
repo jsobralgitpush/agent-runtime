@@ -151,14 +151,18 @@ Completion-time filtering follows the same half-open and timezone rules. It excl
 runs through comparisons against nullable `completed_at`; `(workflow_id, completed_at)` bounds the
 candidate scan before results retain the endpoint's existing `(created_at, id)` order.
 Exact idempotency-key lookup reuses the database-enforced `(workflow_id, idempotency_key)` unique
-constraint. It remains a history filter: lookup never creates a run or invokes the engine.
+constraint. An optional key-presence predicate applies `IS NULL` or `IS NOT NULL` and composes with
+status, time, order, and cursor filters. It remains a history filter: lookup never creates a run or
+invokes the engine. Combining an exact key with `has_idempotency_key=false` naturally returns an
+empty page.
 The run-summary endpoint performs one workflow-scoped `GROUP BY status` query and returns explicit
 zeroes for absent lifecycle states. It reuses the `(workflow_id, status, created_at, id)` index and
 does not load run payloads or step telemetry. Optional creation-time bounds reuse the history
 endpoint's timezone normalization, half-open interval, and deterministic validation rules before
 the aggregate query executes. Completion-time bounds use the same contract and nullable
 `completed_at` semantics, so nonterminal runs are excluded whenever either completion bound is
-present. Combining both windows computes their intersection.
+present. Key presence applies before the same grouped count. Combining these predicates computes
+their intersection.
 
 An ASGI middleware records Prometheus request counts, duration, and current concurrency. Labels use
 the matched route template rather than the request path, so workflow and run IDs cannot create an
