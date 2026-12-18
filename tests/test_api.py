@@ -18,6 +18,7 @@ from app.api import (
     summarize_run_recovery_events,
     summarize_workflow_lifecycle_events,
     summarize_workflow_recovery_events,
+    summarize_workflow_runs,
     summarize_workflows,
 )
 from app.config import Settings
@@ -3072,6 +3073,132 @@ async def test_list_workflow_runs_filters_by_idempotency_key(client: AsyncClient
 
     oversized = await client.get(first_url, params={"idempotency_key": "x" * 256})
     assert oversized.status_code == 422
+
+
+async def test_workflow_run_history_filters_idempotency_key_presence(
+    client: AsyncClient,
+) -> None:
+    workflow = await create_workflow(client)
+    run_url = f"/v1/workflows/{workflow['id']}/runs"
+    summary_url = f"{run_url}/summary"
+    base_time = datetime(2026, 1, 2, tzinfo=UTC)
+    run_ids = [f"00000000-0000-0000-0000-0000000003{index:02d}" for index in range(1, 5)]
+    async with TestSession() as session:
+        session.add_all(
+            [
+                WorkflowRun(
+                    id=run_ids[0],
+                    workflow_id=workflow["id"],
+                    idempotency_key="request-a",
+                    status=RunStatus.pending,
+                    created_at=base_time,
+                ),
+                WorkflowRun(
+                    id=run_ids[1],
+                    workflow_id=workflow["id"],
+                    status=RunStatus.pending,
+                    created_at=base_time + timedelta(minutes=1),
+                ),
+                WorkflowRun(
+                    id=run_ids[2],
+                    workflow_id=workflow["id"],
+                    idempotency_key="request-b",
+                    status=RunStatus.completed,
+                    created_at=base_time + timedelta(minutes=2),
+                ),
+                WorkflowRun(
+                    id=run_ids[3],
+                    workflow_id=workflow["id"],
+                    status=RunStatus.failed,
+                    created_at=base_time + timedelta(minutes=3),
+                ),
+            ]
+        )
+        await session.commit()
+
+    first = await client.get(
+        run_url,
+        params={"has_idempotency_key": "true", "order": "asc", "limit": 1},
+    )
+    second = await client.get(
+        run_url,
+        params={
+            "has_idempotency_key": "true",
+            "order": "asc",
+            "limit": 1,
+            "cursor": first.json()["next_cursor"],
+        },
+    )
+    pending_without_key = await client.get(
+        run_url,
+        params={"has_idempotency_key": "false", "status": "pending"},
+    )
+    contradictory = await client.get(
+        run_url,
+        params={"idempotency_key": "request-a", "has_idempotency_key": "false"},
+    )
+    keyed_summary = await client.get(summary_url, params={"has_idempotency_key": "true"})
+    unkeyed_summary = await client.get(summary_url, params={"has_idempotency_key": "false"})
+    invalid = await client.get(run_url, params={"has_idempotency_key": "unknown"})
+
+    assert [item["id"] for item in first.json()["items"]] == [run_ids[0]]
+    assert first.json()["next_cursor"] == run_ids[0]
+    assert [item["id"] for item in second.json()["items"]] == [run_ids[2]]
+    assert second.json()["next_cursor"] is None
+    assert [item["id"] for item in pending_without_key.json()["items"]] == [run_ids[1]]
+    assert contradictory.json() == {"items": [], "next_cursor": None}
+    assert keyed_summary.json() == {
+        "workflow_id": workflow["id"],
+        "total": 2,
+        "counts": {
+            "pending": 1,
+            "running": 0,
+            "waiting": 0,
+            "completed": 1,
+            "failed": 0,
+        },
+    }
+    assert unkeyed_summary.json() == {
+        "workflow_id": workflow["id"],
+        "total": 2,
+        "counts": {
+            "pending": 1,
+            "running": 0,
+            "waiting": 0,
+            "completed": 0,
+            "failed": 1,
+        },
+    }
+    assert invalid.status_code == 422
+
+    async with TestSession() as session:
+        direct_keyed = await list_workflow_runs(
+            str(workflow["id"]),
+            session,
+            has_idempotency_key=True,
+            order="asc",
+        )
+        direct_unkeyed = await list_workflow_runs(
+            str(workflow["id"]),
+            session,
+            has_idempotency_key=False,
+            order="asc",
+        )
+        direct_keyed_summary = await summarize_workflow_runs(
+            str(workflow["id"]),
+            session,
+            has_idempotency_key=True,
+        )
+        direct_unkeyed_summary = await summarize_workflow_runs(
+            str(workflow["id"]),
+            session,
+            has_idempotency_key=False,
+        )
+
+    assert [item.id for item in direct_keyed.items] == [run_ids[0], run_ids[2]]
+    assert [item.id for item in direct_unkeyed.items] == [run_ids[1], run_ids[3]]
+    assert direct_keyed_summary.total == 2
+    assert direct_unkeyed_summary.total == 2
 
 
 async def test_list_workflow_runs_filters_status_with_cursor_pagination(
