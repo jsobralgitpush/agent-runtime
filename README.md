@@ -152,11 +152,15 @@ List all workflows with `GET /v1/workflows`, or use `?name=Reliable%20writer` fo
 case-sensitive name lookup. The filter returns every matching workflow because names are labels,
 not unique identifiers; use the returned ID for subsequent operations. Use
 `name_contains=<text>` for case-insensitive substring search; `%` and `_` are matched literally.
-The exact and partial filters can be combined. Use `has_description=true` to select workflows with
-a stored description or `has_description=false` to find definitions without one. Add
+Search stored descriptions with `description_contains=<text>` under the same case-insensitive,
+literal-wildcard rules. The name and description filters can be combined. Description search
+naturally selects only workflows with a stored description, so combining it with
+`has_description=false` returns an empty result. Use `has_description=true` to select workflows
+with a stored description or `has_description=false` to find definitions without one. Add
 `archived=false` to list
 only workflows accepting new runs, or `archived=true` to inspect retired definitions. The archive
-filter can be combined with either name predicate; omitting it preserves the full catalog. Large
+filter can be combined with either name predicate or description search; omitting it preserves the
+full catalog. Large
 catalogs can opt into keyset pagination with `limit=1..100`. When another page exists, the response
 includes its opaque workflow ID in `X-Next-Cursor`; pass that value as `cursor` together with
 `limit`. Results are newest-first by default; set `order=asc` for oldest-first traversal and repeat
@@ -164,13 +168,14 @@ the same order while following a cursor. Omitting
 `limit` preserves the original unbounded list for existing clients. Retrieve catalog totals without
 loading workflow definitions with `GET /v1/workflows/summary`; it returns explicit `active` and
 `archived` counts, and accepts the same exact `name` and time filters as the catalog. The summary
-also accepts `name_contains` and `has_description` with the same semantics. Bound
+also accepts `name_contains`, `description_contains`, and `has_description` with the same
+semantics. Bound
 catalog results and summaries with the timezone-aware, half-open interval `created_from` (inclusive)
 and `created_before` (exclusive). Use `archived_from` and `archived_before` with the same interval
 semantics to select workflows or summary totals by archive time; these bounds naturally exclude
 active workflows, so a bounded summary reports an explicit active count of zero.
-Creation time, archive time, exact or partial name, description presence, archive state, sort order,
-and cursor filters compose.
+Creation time, archive time, exact or partial name, partial description, description presence,
+archive state, sort order, and cursor filters compose.
 
 Archive an obsolete definition with `POST /v1/workflows/<workflow-id>/archive`. Archiving is
 idempotent, keeps the workflow and its run history visible, and blocks only new runs with

@@ -162,6 +162,11 @@ for later operations because multiple workflows may share a name.
 Partial-name search escapes wildcard input but remains an unindexed case-insensitive scan. Apply
 tenant ownership before the predicate, monitor catalog-search latency, and consider a dedicated
 search index if tenant catalogs grow large. Names returned by search are still untrusted labels.
+Description search has the same leading-wildcard scan cost and escaped-wildcard semantics. Apply
+tenant ownership before the predicate, monitor its latency independently, and treat matching
+descriptions as untrusted operational text that may contain sensitive context. Do not put secrets
+or credentials in workflow descriptions; escaping search wildcards is not a confidentiality
+control.
 Description presence is catalog metadata, not evidence that documentation is complete, current, or
 safe to expose. Apply tenant authorization before the predicate and treat returned descriptions as
 untrusted text. The filter deliberately adds no low-selectivity presence index.
