@@ -66,6 +66,10 @@ existing workflow-name index and returns every match because display names are i
 unique. An optional `name_contains` filter performs a case-insensitive substring match with escaped
 wildcard characters. It composes with exact name and other catalog predicates, but deliberately
 scans the selected catalog because a leading wildcard cannot use the conventional name B-tree.
+An optional `description_contains` filter performs the same escaped, case-insensitive substring
+match against stored descriptions. It naturally excludes null descriptions, composes with the
+presence predicate, and deliberately scans the selected catalog because a leading wildcard cannot
+use a conventional B-tree.
 An optional exact `idempotency_key` filter reuses the database-enforced unique index and
 returns at most one workflow, allowing a client to recover a lost creation response without
 resubmitting the definition. An optional description-presence predicate applies `IS NULL` or
@@ -96,7 +100,7 @@ reuse the catalog's half-open, timezone-aware interval and SQLite normalization 
 count. Optional archive-time bounds apply the same interval to `archived_at` before aggregation.
 Because null archive timestamps cannot match either bound, an archive-bounded summary reports an
 explicit active count of zero. Creation time, archive time, exact or partial name, and description
-presence compose.
+search or presence compose.
 
 Archiving adds a timestamp to an immutable workflow definition rather than deleting it. The archive
 endpoint and run creation both lock the workflow row, establishing a clear boundary under concurrent

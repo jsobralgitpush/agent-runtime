@@ -1245,6 +1245,119 @@ async def test_workflow_catalog_searches_names(client: AsyncClient) -> None:
     assert direct_summary.total == 2
 
 
+async def test_workflow_catalog_searches_descriptions(client: AsyncClient) -> None:
+    descriptions = (
+        "Handles PAYROLL at 50% scale",
+        "Migrates payroll records",
+        "Literal_value path",
+        None,
+        "Other context",
+    )
+    created: list[dict[str, object]] = []
+    for description in descriptions:
+        payload: dict[str, object] = {
+            "name": "Description search",
+            "definition": {"steps": [{"key": "draft", "type": "llm"}]},
+        }
+        if description is not None:
+            payload["description"] = description
+        response = await client.post("/v1/workflows", json=payload)
+        assert response.status_code == 201
+        created.append(response.json())
+
+    archived = await client.post(f"/v1/workflows/{created[1]['id']}/archive")
+    assert archived.status_code == 200
+
+    base_time = datetime(2026, 1, 3, tzinfo=UTC)
+    async with TestSession() as session:
+        for index, workflow_data in enumerate(created):
+            workflow = await session.get(Workflow, workflow_data["id"])
+            assert workflow is not None
+            workflow.created_at = base_time + timedelta(minutes=index)
+        await session.commit()
+
+    first = await client.get(
+        "/v1/workflows",
+        params={
+            "name": "Description search",
+            "description_contains": "PAYROLL",
+            "order": "asc",
+            "limit": 1,
+        },
+    )
+    second = await client.get(
+        "/v1/workflows",
+        params={
+            "name": "Description search",
+            "description_contains": "payroll",
+            "order": "asc",
+            "limit": 1,
+            "cursor": first.headers["X-Next-Cursor"],
+        },
+    )
+    archived_matches = await client.get(
+        "/v1/workflows",
+        params={
+            "name": "Description search",
+            "description_contains": "payroll",
+            "archived": "true",
+        },
+    )
+    literal_percent = await client.get(
+        "/v1/workflows",
+        params={"name": "Description search", "description_contains": "50%"},
+    )
+    literal_underscore = await client.get(
+        "/v1/workflows",
+        params={"name": "Description search", "description_contains": "Literal_"},
+    )
+    contradictory = await client.get(
+        "/v1/workflows",
+        params={
+            "name": "Description search",
+            "description_contains": "payroll",
+            "has_description": "false",
+        },
+    )
+    summary = await client.get(
+        "/v1/workflows/summary",
+        params={"name": "Description search", "description_contains": "payroll"},
+    )
+    invalid = await client.get("/v1/workflows", params={"description_contains": ""})
+    oversized = await client.get("/v1/workflows", params={"description_contains": "x" * 1001})
+
+    assert first.status_code == 200
+    assert [workflow["id"] for workflow in first.json()] == [created[0]["id"]]
+    assert first.headers["X-Next-Cursor"] == created[0]["id"]
+    assert second.status_code == 200
+    assert [workflow["id"] for workflow in second.json()] == [created[1]["id"]]
+    assert "X-Next-Cursor" not in second.headers
+    assert [workflow["id"] for workflow in archived_matches.json()] == [archived.json()["id"]]
+    assert [workflow["id"] for workflow in literal_percent.json()] == [created[0]["id"]]
+    assert [workflow["id"] for workflow in literal_underscore.json()] == [created[2]["id"]]
+    assert contradictory.json() == []
+    assert summary.json() == {"total": 2, "counts": {"active": 1, "archived": 1}}
+    assert invalid.status_code == 422
+    assert oversized.status_code == 422
+
+    async with TestSession() as session:
+        direct = await list_workflows(
+            session,
+            Response(),
+            name="Description search",
+            description_contains="payroll",
+            order="asc",
+        )
+        direct_summary = await summarize_workflows(
+            session,
+            name="Description search",
+            description_contains="payroll",
+        )
+
+    assert [workflow.id for workflow in direct] == [created[0]["id"], created[1]["id"]]
+    assert direct_summary.total == 2
+
+
 async def test_workflow_catalog_filters_description_presence(client: AsyncClient) -> None:
     created: list[dict[str, object]] = []
     for description in ("Operational notes", None, "Retired notes", None):
