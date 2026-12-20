@@ -146,7 +146,10 @@ that key with a different payload returns `409 idempotency_key_reused`. Omitting
 ordinary non-idempotent creation. If the create response is lost, retrieve the committed workflow
 with `GET /v1/workflows?idempotency_key=<key>` without resubmitting its definition. The exact filter
 returns zero or one item because the creation key is globally unique in the current single-tenant
-schema.
+schema. Use `has_idempotency_key=true` to select workflows created with request-level duplicate
+suppression or `has_idempotency_key=false` to find workflows created without it. Combining an exact
+key with `has_idempotency_key=false` returns an empty result. Key values are never included in
+catalog responses.
 
 List all workflows with `GET /v1/workflows`, or use `?name=Reliable%20writer` for an exact,
 case-sensitive name lookup. The filter returns every matching workflow because names are labels,
@@ -168,14 +171,14 @@ the same order while following a cursor. Omitting
 `limit` preserves the original unbounded list for existing clients. Retrieve catalog totals without
 loading workflow definitions with `GET /v1/workflows/summary`; it returns explicit `active` and
 `archived` counts, and accepts the same exact `name` and time filters as the catalog. The summary
-also accepts `name_contains`, `description_contains`, and `has_description` with the same
-semantics. Bound
+also accepts `name_contains`, `description_contains`, `has_idempotency_key`, and `has_description`
+with the same semantics. Bound
 catalog results and summaries with the timezone-aware, half-open interval `created_from` (inclusive)
 and `created_before` (exclusive). Use `archived_from` and `archived_before` with the same interval
 semantics to select workflows or summary totals by archive time; these bounds naturally exclude
 active workflows, so a bounded summary reports an explicit active count of zero.
-Creation time, archive time, exact or partial name, partial description, description presence,
-archive state, sort order, and cursor filters compose.
+Creation time, archive time, exact or partial name, partial description, creation-key presence,
+description presence, archive state, sort order, and cursor filters compose.
 
 Archive an obsolete definition with `POST /v1/workflows/<workflow-id>/archive`. Archiving is
 idempotent, keeps the workflow and its run history visible, and blocks only new runs with

@@ -1530,6 +1530,120 @@ async def test_list_workflows_filters_by_creation_idempotency_key(
     assert oversized.status_code == 422
 
 
+async def test_workflow_catalog_filters_creation_key_presence(client: AsyncClient) -> None:
+    created: list[dict[str, object]] = []
+    for key in ("catalog-key-a", None, "catalog-key-b", None):
+        headers = {"Idempotency-Key": key} if key is not None else None
+        response = await client.post(
+            "/v1/workflows",
+            json={
+                "name": "Creation key coverage",
+                "definition": {"steps": [{"key": "draft", "type": "llm"}]},
+            },
+            headers=headers,
+        )
+        assert response.status_code == 201
+        created.append(response.json())
+
+    for workflow in created[2:]:
+        archived = await client.post(f"/v1/workflows/{workflow['id']}/archive")
+        assert archived.status_code == 200
+
+    base_time = datetime(2026, 1, 4, tzinfo=UTC)
+    async with TestSession() as session:
+        for index, workflow_data in enumerate(created):
+            workflow = await session.get(Workflow, workflow_data["id"])
+            assert workflow is not None
+            workflow.created_at = base_time + timedelta(minutes=index)
+        await session.commit()
+
+    first = await client.get(
+        "/v1/workflows",
+        params={
+            "name": "Creation key coverage",
+            "has_idempotency_key": "true",
+            "order": "asc",
+            "limit": 1,
+        },
+    )
+    second = await client.get(
+        "/v1/workflows",
+        params={
+            "name": "Creation key coverage",
+            "has_idempotency_key": "true",
+            "order": "asc",
+            "limit": 1,
+            "cursor": first.headers["X-Next-Cursor"],
+        },
+    )
+    active_without_key = await client.get(
+        "/v1/workflows",
+        params={
+            "name": "Creation key coverage",
+            "has_idempotency_key": "false",
+            "archived": "false",
+        },
+    )
+    contradictory = await client.get(
+        "/v1/workflows",
+        params={
+            "idempotency_key": "catalog-key-a",
+            "has_idempotency_key": "false",
+        },
+    )
+    keyed_summary = await client.get(
+        "/v1/workflows/summary",
+        params={"name": "Creation key coverage", "has_idempotency_key": "true"},
+    )
+    unkeyed_summary = await client.get(
+        "/v1/workflows/summary",
+        params={"name": "Creation key coverage", "has_idempotency_key": "false"},
+    )
+    invalid = await client.get("/v1/workflows", params={"has_idempotency_key": "unknown"})
+
+    assert [workflow["id"] for workflow in first.json()] == [created[0]["id"]]
+    assert first.headers["X-Next-Cursor"] == created[0]["id"]
+    assert [workflow["id"] for workflow in second.json()] == [created[2]["id"]]
+    assert "X-Next-Cursor" not in second.headers
+    assert [workflow["id"] for workflow in active_without_key.json()] == [created[1]["id"]]
+    assert contradictory.json() == []
+    assert keyed_summary.json() == {"total": 2, "counts": {"active": 1, "archived": 1}}
+    assert unkeyed_summary.json() == {"total": 2, "counts": {"active": 1, "archived": 1}}
+    assert invalid.status_code == 422
+    assert all("idempotency_key" not in workflow for workflow in first.json() + second.json())
+
+    async with TestSession() as session:
+        direct_keyed = await list_workflows(
+            session,
+            Response(),
+            name="Creation key coverage",
+            has_idempotency_key=True,
+            order="asc",
+        )
+        direct_unkeyed = await list_workflows(
+            session,
+            Response(),
+            name="Creation key coverage",
+            has_idempotency_key=False,
+            order="asc",
+        )
+        direct_keyed_summary = await summarize_workflows(
+            session,
+            name="Creation key coverage",
+            has_idempotency_key=True,
+        )
+        direct_unkeyed_summary = await summarize_workflows(
+            session,
+            name="Creation key coverage",
+            has_idempotency_key=False,
+        )
+
+    assert [workflow.id for workflow in direct_keyed] == [created[0]["id"], created[2]["id"]]
+    assert [workflow.id for workflow in direct_unkeyed] == [created[1]["id"], created[3]["id"]]
+    assert direct_keyed_summary.total == 2
+    assert direct_unkeyed_summary.total == 2
+
+
 async def test_list_workflows_filters_by_archive_state(client: AsyncClient) -> None:
     first = await create_workflow(client)
     second = await create_workflow(client)

@@ -239,6 +239,7 @@ async def list_workflows(
     name_contains: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     description_contains: Annotated[str | None, Query(min_length=1, max_length=1000)] = None,
     idempotency_key: Annotated[str | None, Query(min_length=1, max_length=255)] = None,
+    has_idempotency_key: bool | None = None,
     has_description: bool | None = None,
     archived: bool | None = None,
     created_from: datetime | None = None,
@@ -290,6 +291,10 @@ async def list_workflows(
         query = query.where(Workflow.description.icontains(description_contains, autoescape=True))
     if idempotency_key is not None:
         query = query.where(Workflow.idempotency_key == idempotency_key)
+    if has_idempotency_key is True:
+        query = query.where(Workflow.idempotency_key.is_not(None))
+    elif has_idempotency_key is False:
+        query = query.where(Workflow.idempotency_key.is_(None))
     if has_description is True:
         query = query.where(Workflow.description.is_not(None))
     elif has_description is False:
@@ -387,6 +392,7 @@ async def summarize_workflows(
     name: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     name_contains: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     description_contains: Annotated[str | None, Query(min_length=1, max_length=1000)] = None,
+    has_idempotency_key: bool | None = None,
     has_description: bool | None = None,
     created_from: datetime | None = None,
     created_before: datetime | None = None,
@@ -426,6 +432,10 @@ async def summarize_workflows(
         query = query.where(Workflow.name.icontains(name_contains, autoescape=True))
     if description_contains is not None:
         query = query.where(Workflow.description.icontains(description_contains, autoescape=True))
+    if has_idempotency_key is True:
+        query = query.where(Workflow.idempotency_key.is_not(None))
+    elif has_idempotency_key is False:
+        query = query.where(Workflow.idempotency_key.is_(None))
     if has_description is True:
         query = query.where(Workflow.description.is_not(None))
     elif has_description is False:
