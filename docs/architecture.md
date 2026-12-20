@@ -90,17 +90,20 @@ Archive-time filtering applies the same timezone-aware half-open interval to `ar
 timestamps naturally exclude active workflows, while the existing archive-time index bounds the
 scan. Pagination remains ordered by workflow creation time, so archive bounds apply before the
 created-time cursor predicate. Creation-key lookup composes with every catalog filter and optional
-pagination, although uniqueness means it can never produce a next-page cursor.
+pagination, although uniqueness means it can never produce a next-page cursor. An optional
+creation-key-presence predicate applies `IS NULL` or `IS NOT NULL` to the same nullable column. It
+composes with exact lookup—an exact key plus absence returns no rows—and reuses the selected catalog
+scan rather than adding a low-selectivity presence index.
 Catalog summaries use one grouped count by archive state without materializing workflow definitions.
 They always return explicit active and archived zeroes, and the optional exact-name predicate uses
 the same semantics and index as catalog listing. Partial-name search applies before the same grouped
-count with the listing endpoint's case-insensitive, escaped semantics. Description presence also
-applies before aggregation. Optional creation-time bounds
+count with the listing endpoint's case-insensitive, escaped semantics. Description and creation-key
+presence also apply before aggregation. Optional creation-time bounds
 reuse the catalog's half-open, timezone-aware interval and SQLite normalization before the grouped
 count. Optional archive-time bounds apply the same interval to `archived_at` before aggregation.
 Because null archive timestamps cannot match either bound, an archive-bounded summary reports an
-explicit active count of zero. Creation time, archive time, exact or partial name, and description
-search or presence compose.
+explicit active count of zero. Creation time, archive time, exact or partial name, description
+search or presence, and creation-key presence compose.
 
 Archiving adds a timestamp to an immutable workflow definition rather than deleting it. The archive
 endpoint and run creation both lock the workflow row, establishing a clear boundary under concurrent

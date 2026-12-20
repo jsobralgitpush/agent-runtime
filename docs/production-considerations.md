@@ -179,6 +179,11 @@ Idempotency keys are also not authorization capabilities. Scope exact-key lookup
 authenticated tenant and avoid embedding secrets or personal data in client-generated keys. The
 current workflow-creation key is globally unique only because tenancy is not implemented; future
 ownership must use a tenant-scoped unique constraint and apply that scope before catalog lookup.
+Workflow-key presence indicates that request-level duplicate suppression was requested at creation;
+it does not prove that the definition is unique or that downstream effects are idempotent. Apply
+tenant ownership before the predicate, treat its summaries as point-in-time operational metadata,
+and never expose the key value through catalog responses. The filter deliberately adds no
+low-selectivity presence index.
 Run-key presence indicates request-level duplicate suppression was requested; it does not prove
 that downstream provider or tool side effects are idempotent. Treat presence summaries as
 operational metadata, apply workflow ownership first, and never expose the key value through them.
