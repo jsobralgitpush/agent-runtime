@@ -184,6 +184,9 @@ class WorkflowCreate(BaseModel):
 
 class WorkflowValidationRead(BaseModel):
     valid: Literal[True] = True
+    execution_order: list[str]
+    execution_batches: list[list[str]]
+    output_step: str
 
 
 class ProviderRead(BaseModel):

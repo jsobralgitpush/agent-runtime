@@ -413,8 +413,11 @@ process's current registries. Unknown names return `422` together in a determini
 preflight, not an upstream provider health check.
 
 `POST /v1/workflows/validate` applies the same structural and extension checks to the creation
-contract without persisting a workflow. A valid definition returns `{"valid": true}`. Validation
-does not contact providers, invoke tools, or execute the workflow, so it is not an execution dry-run.
+contract without persisting a workflow. A valid definition returns `valid: true`, its stable
+topological `execution_order`, bounded dependency-ready `execution_batches`, and the selected
+`output_step`. Batches respect `max_parallel_steps` and keep approval gates in exclusive waves.
+Validation does not contact providers, invoke tools, or execute the workflow, so the plan is not an
+execution dry-run or a prediction of runtime duration and provider behavior.
 
 The OpenAI and Anthropic adapters classify transport failures, HTTP `408`, `409`, `425`, `429`, and
 `5xx` responses as transient. Other HTTP failures and invalid successful responses are permanent.
@@ -453,7 +456,7 @@ across a worker crash and replay-safe recovery.
 | `GET` | `/v1/metrics` | Prometheus HTTP RED metrics |
 | `GET` | `/v1/providers` | List provider names available to this runtime |
 | `GET` | `/v1/tools` | List allowlisted tool names available to this runtime |
-| `POST` | `/v1/workflows/validate` | Validate a workflow without persisting it |
+| `POST` | `/v1/workflows/validate` | Validate and preview a workflow execution plan without persisting it |
 | `POST` | `/v1/workflows` | Validate and persist a workflow |
 | `GET` | `/v1/workflows` | Filter workflows by name, description, creation key, state, time, and pagination |
 | `GET` | `/v1/workflows/summary` | Count workflows by state with optional name, description, and time filters |

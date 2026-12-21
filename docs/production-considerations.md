@@ -207,7 +207,10 @@ custom registry configuration consistent across API and worker processes; otherw
 pass preflight and still fail when a worker resolves an extension.
 The validation-only endpoint has the same registry scope and accepts the full workflow creation
 payload. Apply the same authentication, rate limits, and payload limits as workflow creation even
-though it does not persist data or execute extensions.
+though it does not persist data or execute extensions. Its plan preview returns step keys and
+structural scheduling only; it deliberately omits step inputs, prompts, and extension configuration.
+Do not treat the preview as a duration estimate, provider health signal, worker-capacity promise, or
+authorization decision.
 
 ### Secret handling
 
