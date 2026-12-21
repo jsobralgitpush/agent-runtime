@@ -196,7 +196,13 @@ async def list_tools() -> list[ToolRead]:
 @router.post("/workflows/validate", response_model=WorkflowValidationRead)
 async def validate_workflow(payload: WorkflowCreate) -> WorkflowValidationRead:
     _validate_workflow_extensions(payload.definition)
-    return WorkflowValidationRead()
+    return WorkflowValidationRead(
+        execution_order=[step.key for step in payload.definition.execution_steps()],
+        execution_batches=[
+            [step.key for step in batch] for batch in payload.definition.execution_batches()
+        ],
+        output_step=payload.definition.output_step().key,
+    )
 
 
 @router.post("/workflows", response_model=WorkflowRead, status_code=status.HTTP_201_CREATED)

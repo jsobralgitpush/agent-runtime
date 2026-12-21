@@ -204,22 +204,53 @@ async def test_workflow_creation_rejects_unknown_extensions_before_persisting(
     assert workflows.json() == []
 
 
-async def test_workflow_validation_succeeds_without_persisting(client: AsyncClient) -> None:
+async def test_workflow_validation_returns_execution_plan_without_persisting(
+    client: AsyncClient,
+) -> None:
     response = await client.post(
         "/v1/workflows/validate",
         json={
             "name": "Validated draft",
             "definition": {
+                "max_parallel_steps": 2,
                 "steps": [
+                    {
+                        "key": "publish",
+                        "type": "tool",
+                        "tool": "uppercase",
+                        "depends_on": ["metadata", "audit", "review"],
+                    },
+                    {
+                        "key": "metadata",
+                        "type": "tool",
+                        "tool": "uppercase",
+                        "depends_on": ["draft"],
+                    },
+                    {
+                        "key": "audit",
+                        "type": "tool",
+                        "tool": "uppercase",
+                        "depends_on": ["draft"],
+                    },
+                    {"key": "review", "type": "approval", "depends_on": ["draft"]},
                     {"key": "draft", "type": "llm", "provider": "fake"},
-                    {"key": "publish", "type": "tool", "tool": "uppercase"},
-                ]
+                ],
             },
         },
     )
 
     assert response.status_code == 200
-    assert response.json() == {"valid": True}
+    assert response.json() == {
+        "valid": True,
+        "execution_order": ["draft", "metadata", "audit", "review", "publish"],
+        "execution_batches": [
+            ["draft"],
+            ["metadata", "audit"],
+            ["review"],
+            ["publish"],
+        ],
+        "output_step": "publish",
+    }
     workflows = await client.get("/v1/workflows")
     assert workflows.json() == []
 

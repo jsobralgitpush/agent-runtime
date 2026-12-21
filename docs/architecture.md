@@ -254,8 +254,11 @@ API and worker registry configuration aligned.
 
 `POST /v1/workflows/validate` accepts the same contract as creation and applies both Pydantic
 structural checks and registry preflight without opening a database session or writing a workflow.
-Success returns only `{"valid": true}`. The endpoint never contacts providers or invokes tools, so
-it validates a definition against the API process rather than simulating its execution.
+Success returns the stable topological step order, bounded dependency-ready batches, and selected
+output step produced by the same `WorkflowDefinition` planning methods used by the engine. Approval
+steps remain exclusive batches, and `max_parallel_steps` bounds every other batch. The endpoint
+never contacts providers or invokes tools, so it validates and previews a definition against the
+API process rather than simulating its execution.
 
 LLM steps may declare an ordered fallback chain. The engine tries the primary provider followed by
 each fallback within the existing step timeout and retry boundary. Only the successful provider is
