@@ -210,7 +210,10 @@ payload. Apply the same authentication, rate limits, and payload limits as workf
 though it does not persist data or execute extensions. Its plan preview returns step keys and
 structural scheduling only; it deliberately omits step inputs, prompts, and extension configuration.
 Do not treat the preview as a duration estimate, provider health signal, worker-capacity promise, or
-authorization decision.
+authorization decision. The extension manifest similarly reports names, not health or credential
+availability beyond successful API-process preflight. Compare it with worker deployment manifests
+under authenticated operational controls; do not expose registry drift details across tenant
+boundaries.
 
 ### Secret handling
 

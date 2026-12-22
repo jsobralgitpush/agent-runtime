@@ -94,7 +94,7 @@ def _validate_history_range(
         )
 
 
-def _validate_workflow_extensions(definition: WorkflowDefinition) -> None:
+def _validate_workflow_extensions(definition: WorkflowDefinition) -> tuple[list[str], list[str]]:
     provider_names = set(build_provider_registry(get_settings()).names())
     tool_names = set(ToolRegistry().names())
     requested_providers = {
@@ -117,6 +117,7 @@ def _validate_workflow_extensions(definition: WorkflowDefinition) -> None:
                 "unknown_tools": unknown_tools,
             },
         )
+    return sorted(requested_providers), sorted(requested_tools)
 
 
 async def _get_workflow_by_idempotency_key(
@@ -195,13 +196,15 @@ async def list_tools() -> list[ToolRead]:
 
 @router.post("/workflows/validate", response_model=WorkflowValidationRead)
 async def validate_workflow(payload: WorkflowCreate) -> WorkflowValidationRead:
-    _validate_workflow_extensions(payload.definition)
+    required_providers, required_tools = _validate_workflow_extensions(payload.definition)
     return WorkflowValidationRead(
         execution_order=[step.key for step in payload.definition.execution_steps()],
         execution_batches=[
             [step.key for step in batch] for batch in payload.definition.execution_batches()
         ],
         output_step=payload.definition.output_step().key,
+        required_providers=required_providers,
+        required_tools=required_tools,
     )
 
 

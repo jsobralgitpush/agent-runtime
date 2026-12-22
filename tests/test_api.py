@@ -233,7 +233,7 @@ async def test_workflow_validation_returns_execution_plan_without_persisting(
                         "depends_on": ["draft"],
                     },
                     {"key": "review", "type": "approval", "depends_on": ["draft"]},
-                    {"key": "draft", "type": "llm", "provider": "fake"},
+                    {"key": "draft", "type": "llm"},
                 ],
             },
         },
@@ -250,6 +250,8 @@ async def test_workflow_validation_returns_execution_plan_without_persisting(
             ["publish"],
         ],
         "output_step": "publish",
+        "required_providers": ["fake"],
+        "required_tools": ["uppercase"],
     }
     workflows = await client.get("/v1/workflows")
     assert workflows.json() == []
