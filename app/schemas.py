@@ -187,6 +187,8 @@ class WorkflowValidationRead(BaseModel):
     execution_order: list[str]
     execution_batches: list[list[str]]
     output_step: str
+    required_providers: list[str]
+    required_tools: list[str]
 
 
 class ProviderRead(BaseModel):

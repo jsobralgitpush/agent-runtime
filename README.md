@@ -415,9 +415,12 @@ preflight, not an upstream provider health check.
 `POST /v1/workflows/validate` applies the same structural and extension checks to the creation
 contract without persisting a workflow. A valid definition returns `valid: true`, its stable
 topological `execution_order`, bounded dependency-ready `execution_batches`, and the selected
-`output_step`. Batches respect `max_parallel_steps` and keep approval gates in exclusive waves.
-Validation does not contact providers, invoke tools, or execute the workflow, so the plan is not an
-execution dry-run or a prediction of runtime duration and provider behavior.
+`output_step`. It also returns sorted, unique `required_providers` and `required_tools`, including
+fallback providers, as a deployment compatibility manifest. Batches respect `max_parallel_steps`
+and keep approval gates in exclusive waves. Validation does not contact providers, invoke tools, or
+execute the workflow, so the plan is not an execution dry-run or a prediction of runtime duration
+and provider behavior. The manifest exposes names only, never credentials, endpoints, or adapter
+configuration.
 
 The OpenAI and Anthropic adapters classify transport failures, HTTP `408`, `409`, `425`, `429`, and
 `5xx` responses as transient. Other HTTP failures and invalid successful responses are permanent.

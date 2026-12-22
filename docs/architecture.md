@@ -257,8 +257,10 @@ structural checks and registry preflight without opening a database session or w
 Success returns the stable topological step order, bounded dependency-ready batches, and selected
 output step produced by the same `WorkflowDefinition` planning methods used by the engine. Approval
 steps remain exclusive batches, and `max_parallel_steps` bounds every other batch. The endpoint
-never contacts providers or invokes tools, so it validates and previews a definition against the
-API process rather than simulating its execution.
+also returns sorted, unique provider and tool requirements from the same registry-preflight input,
+including fallback providers and the implicit `fake` default. It exposes names only, not adapter
+objects or configuration. The endpoint never contacts providers or invokes tools, so it validates
+and previews a definition against the API process rather than simulating its execution.
 
 LLM steps may declare an ordered fallback chain. The engine tries the primary provider followed by
 each fallback within the existing step timeout and retry boundary. Only the successful provider is
