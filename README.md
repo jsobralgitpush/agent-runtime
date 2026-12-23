@@ -422,6 +422,12 @@ execute the workflow, so the plan is not an execution dry-run or a prediction of
 and provider behavior. The manifest exposes names only, never credentials, endpoints, or adapter
 configuration.
 
+`POST /v1/workflows/<workflow-id>/validate` reapplies those checks to an already persisted active
+or archived workflow. It returns the same execution plan and extension manifest without changing
+archive state or appending lifecycle events. Use it to detect registry drift before a restore or
+deployment; a successful response is still a point-in-time API-process preflight rather than a
+provider health check.
+
 The OpenAI and Anthropic adapters classify transport failures, HTTP `408`, `409`, `425`, `429`, and
 `5xx` responses as transient. Other HTTP failures and invalid successful responses are permanent.
 Every configured fallback is still attempted, but the engine skips later step retries when the
@@ -464,6 +470,7 @@ across a worker crash and replay-safe recovery.
 | `GET` | `/v1/workflows` | Filter workflows by name, description, creation key, state, time, and pagination |
 | `GET` | `/v1/workflows/summary` | Count workflows by state with optional name, description, and time filters |
 | `GET` | `/v1/workflows/{id}` | Inspect a workflow |
+| `POST` | `/v1/workflows/{id}/validate` | Revalidate a persisted workflow against current extensions |
 | `POST` | `/v1/workflows/{id}/archive` | Archive a workflow and block new runs |
 | `POST` | `/v1/workflows/{id}/restore` | Revalidate and reactivate an archived workflow |
 | `GET` | `/v1/workflows/{id}/lifecycle-events` | Filter and paginate lifecycle transitions |

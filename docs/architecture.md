@@ -262,6 +262,11 @@ including fallback providers and the implicit `fake` default. It exposes names o
 objects or configuration. The endpoint never contacts providers or invokes tools, so it validates
 and previews a definition against the API process rather than simulating its execution.
 
+`POST /v1/workflows/{workflow_id}/validate` runs the same planning and registry preflight for an
+immutable definition already stored in the catalog. It works for active and archived workflows and
+performs no state transition, so operators can detect provider or tool registry drift before a
+restore without creating lifecycle events. Its response and limitations match draft validation.
+
 LLM steps may declare an ordered fallback chain. The engine tries the primary provider followed by
 each fallback within the existing step timeout and retry boundary. Only the successful provider is
 persisted on `StepRun`; failed provider attempts emit structured logs without provider exception
