@@ -283,6 +283,68 @@ async def test_workflow_validation_reuses_extension_preflight(client: AsyncClien
     assert workflows.json() == []
 
 
+async def test_persisted_workflow_validation_is_read_only_for_archived_workflows(
+    client: AsyncClient,
+) -> None:
+    workflow = await create_workflow(client)
+    archived = await client.post(f"/v1/workflows/{workflow['id']}/archive")
+    assert archived.status_code == 200
+
+    response = await client.post(f"/v1/workflows/{workflow['id']}/validate")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "valid": True,
+        "execution_order": ["draft", "publish"],
+        "execution_batches": [["draft"], ["publish"]],
+        "output_step": "publish",
+        "required_providers": ["fake"],
+        "required_tools": ["uppercase"],
+    }
+    persisted = await client.get(f"/v1/workflows/{workflow['id']}")
+    assert persisted.status_code == 200
+    assert persisted.json()["archived_at"] == archived.json()["archived_at"]
+    events = await client.get(f"/v1/workflows/{workflow['id']}/lifecycle-events")
+    assert [event["action"] for event in events.json()] == ["archived"]
+
+
+async def test_persisted_workflow_validation_uses_current_extension_registry(
+    client: AsyncClient,
+) -> None:
+    async with TestSession() as session:
+        workflow = Workflow(
+            name="Legacy workflow",
+            definition={
+                "steps": [
+                    {"key": "draft", "type": "llm", "provider": "removed-provider"},
+                    {"key": "publish", "type": "tool", "tool": "removed-tool"},
+                ]
+            },
+        )
+        session.add(workflow)
+        await session.commit()
+        await session.refresh(workflow)
+        workflow_id = workflow.id
+
+    response = await client.post(f"/v1/workflows/{workflow_id}/validate")
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": {
+            "code": "unknown_workflow_extensions",
+            "unknown_providers": ["removed-provider"],
+            "unknown_tools": ["removed-tool"],
+        }
+    }
+
+
+async def test_persisted_workflow_validation_returns_not_found(client: AsyncClient) -> None:
+    response = await client.post("/v1/workflows/missing-workflow/validate")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Workflow not found"}
+
+
 async def test_prometheus_metrics_use_bounded_route_labels(client: AsyncClient) -> None:
     await client.get("/v1/health")
     await client.get("/v1/runs/missing-run")

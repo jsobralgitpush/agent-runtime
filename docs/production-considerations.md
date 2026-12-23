@@ -214,6 +214,11 @@ authorization decision. The extension manifest similarly reports names, not heal
 availability beyond successful API-process preflight. Compare it with worker deployment manifests
 under authenticated operational controls; do not expose registry drift details across tenant
 boundaries.
+Persisted-workflow validation has the same scope and sensitivity. Protect it with the workflow read
+authorization boundary, including for archived definitions, and treat `422` extension details as
+deployment metadata rather than a tenant-visible health signal. The check is intentionally
+read-only and does not reserve extensions or guarantee that a later restore or run sees the same
+registry configuration.
 
 ### Secret handling
 

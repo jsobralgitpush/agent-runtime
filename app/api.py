@@ -120,6 +120,19 @@ def _validate_workflow_extensions(definition: WorkflowDefinition) -> tuple[list[
     return sorted(requested_providers), sorted(requested_tools)
 
 
+def _workflow_validation_read(definition: WorkflowDefinition) -> WorkflowValidationRead:
+    required_providers, required_tools = _validate_workflow_extensions(definition)
+    return WorkflowValidationRead(
+        execution_order=[step.key for step in definition.execution_steps()],
+        execution_batches=[
+            [step.key for step in batch] for batch in definition.execution_batches()
+        ],
+        output_step=definition.output_step().key,
+        required_providers=required_providers,
+        required_tools=required_tools,
+    )
+
+
 async def _get_workflow_by_idempotency_key(
     session: AsyncSession,
     idempotency_key: str,
@@ -196,16 +209,7 @@ async def list_tools() -> list[ToolRead]:
 
 @router.post("/workflows/validate", response_model=WorkflowValidationRead)
 async def validate_workflow(payload: WorkflowCreate) -> WorkflowValidationRead:
-    required_providers, required_tools = _validate_workflow_extensions(payload.definition)
-    return WorkflowValidationRead(
-        execution_order=[step.key for step in payload.definition.execution_steps()],
-        execution_batches=[
-            [step.key for step in batch] for batch in payload.definition.execution_batches()
-        ],
-        output_step=payload.definition.output_step().key,
-        required_providers=required_providers,
-        required_tools=required_tools,
-    )
+    return _workflow_validation_read(payload.definition)
 
 
 @router.post("/workflows", response_model=WorkflowRead, status_code=status.HTTP_201_CREATED)
@@ -485,6 +489,17 @@ async def get_workflow(workflow_id: str, session: Session) -> Workflow:
     if workflow is None:
         raise HTTPException(status_code=404, detail="Workflow not found")
     return workflow
+
+
+@router.post("/workflows/{workflow_id}/validate", response_model=WorkflowValidationRead)
+async def validate_persisted_workflow(
+    workflow_id: str,
+    session: Session,
+) -> WorkflowValidationRead:
+    workflow = await session.get(Workflow, workflow_id)
+    if workflow is None:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+    return _workflow_validation_read(WorkflowDefinition.model_validate(workflow.definition))
 
 
 @router.post("/workflows/{workflow_id}/archive", response_model=WorkflowRead)
