@@ -267,6 +267,11 @@ immutable definition already stored in the catalog. It works for active and arch
 performs no state transition, so operators can detect provider or tool registry drift before a
 restore without creating lifecycle events. Its response and limitations match draft validation.
 
+Both validation routes also derive `required_input_keys` from step input values using the same
+reference pattern as the runtime resolver. They report the sorted, unique keys in the `input`
+namespace; object property names and references to prior-step outputs or runtime context do not
+contribute. The scan does not resolve values or add enforcement at run creation.
+
 LLM steps may declare an ordered fallback chain. The engine tries the primary provider followed by
 each fallback within the existing step timeout and retry boundary. Only the successful provider is
 persisted on `StepRun`; failed provider attempts emit structured logs without provider exception

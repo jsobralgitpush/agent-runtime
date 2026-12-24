@@ -189,6 +189,7 @@ class WorkflowValidationRead(BaseModel):
     output_step: str
     required_providers: list[str]
     required_tools: list[str]
+    required_input_keys: list[str]
 
 
 class ProviderRead(BaseModel):

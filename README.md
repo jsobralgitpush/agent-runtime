@@ -428,6 +428,12 @@ archive state or appending lifecycle events. Use it to detect registry drift bef
 deployment; a successful response is still a point-in-time API-process preflight rather than a
 provider health check.
 
+Both validation routes return `required_input_keys`: sorted, unique top-level run input keys
+referenced by `${input.<key>}` in step input values, including nested lists, object values, and
+interpolated text. Use these names to build a run form or construct the `inputs` object. A workflow
+with no run input references returns `[]`. This is a static list of names, not an input type schema
+or a check of values supplied by a particular run.
+
 The OpenAI and Anthropic adapters classify transport failures, HTTP `408`, `409`, `425`, `429`, and
 `5xx` responses as transient. Other HTTP failures and invalid successful responses are permanent.
 Every configured fallback is still attempted, but the engine skips later step retries when the

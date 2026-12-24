@@ -219,6 +219,7 @@ async def test_workflow_validation_returns_execution_plan_without_persisting(
                         "type": "tool",
                         "tool": "uppercase",
                         "depends_on": ["metadata", "audit", "review"],
+                        "input": "${steps.draft.output}",
                     },
                     {
                         "key": "metadata",
@@ -232,8 +233,21 @@ async def test_workflow_validation_returns_execution_plan_without_persisting(
                         "tool": "uppercase",
                         "depends_on": ["draft"],
                     },
-                    {"key": "review", "type": "approval", "depends_on": ["draft"]},
-                    {"key": "draft", "type": "llm"},
+                    {
+                        "key": "review",
+                        "type": "approval",
+                        "depends_on": ["draft"],
+                        "input": {
+                            "${input.ignored_key}": [
+                                "${input.language}",
+                                "${input.topic}",
+                                "${runtime.run_id}",
+                                "${input.invalid.path}",
+                                None,
+                            ]
+                        },
+                    },
+                    {"key": "draft", "type": "llm", "input": "Write about ${input.topic}"},
                 ],
             },
         },
@@ -252,6 +266,7 @@ async def test_workflow_validation_returns_execution_plan_without_persisting(
         "output_step": "publish",
         "required_providers": ["fake"],
         "required_tools": ["uppercase"],
+        "required_input_keys": ["language", "topic"],
     }
     workflows = await client.get("/v1/workflows")
     assert workflows.json() == []
@@ -283,6 +298,21 @@ async def test_workflow_validation_reuses_extension_preflight(client: AsyncClien
     assert workflows.json() == []
 
 
+async def test_workflow_validation_returns_empty_input_manifest_without_references(
+    client: AsyncClient,
+) -> None:
+    response = await client.post(
+        "/v1/workflows/validate",
+        json={
+            "name": "Static workflow",
+            "definition": {"steps": [{"key": "draft", "type": "llm", "input": "Static text"}]},
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["required_input_keys"] == []
+
+
 async def test_persisted_workflow_validation_is_read_only_for_archived_workflows(
     client: AsyncClient,
 ) -> None:
@@ -300,6 +330,7 @@ async def test_persisted_workflow_validation_is_read_only_for_archived_workflows
         "output_step": "publish",
         "required_providers": ["fake"],
         "required_tools": ["uppercase"],
+        "required_input_keys": ["topic"],
     }
     persisted = await client.get(f"/v1/workflows/{workflow['id']}")
     assert persisted.status_code == 200

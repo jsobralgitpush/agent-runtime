@@ -177,6 +177,21 @@ def resolve_references(
     return REFERENCE.sub(replace, value)
 
 
+def workflow_run_input_keys(definition: WorkflowDefinition) -> list[str]:
+    """Collect run input keys recognized by the resolver without resolving any values."""
+    keys: set[str] = set()
+    pending = [step.input for step in definition.steps]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+        elif isinstance(value, str):
+            keys.update(match[2] for match in REFERENCE.finditer(value) if match[1] == "input")
+    return sorted(keys)
+
+
 def _runtime_context(run: WorkflowRun, step: WorkflowStep) -> dict[str, str]:
     return {
         "run_id": run.id,
