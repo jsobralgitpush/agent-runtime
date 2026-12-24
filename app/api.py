@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 
 from app.config import get_settings
 from app.database import get_session
-from app.engine import ApprovalStateError, WorkflowEngine
+from app.engine import ApprovalStateError, WorkflowEngine, workflow_run_input_keys
 from app.metrics import METRICS_CONTENT_TYPE, refresh_queue_metrics, render_metrics
 from app.models import (
     RunRecoveryOutcome,
@@ -130,6 +130,7 @@ def _workflow_validation_read(definition: WorkflowDefinition) -> WorkflowValidat
         output_step=definition.output_step().key,
         required_providers=required_providers,
         required_tools=required_tools,
+        required_input_keys=workflow_run_input_keys(definition),
     )
 
 
