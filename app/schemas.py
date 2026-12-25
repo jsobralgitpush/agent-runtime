@@ -182,6 +182,11 @@ class WorkflowCreate(BaseModel):
     definition: WorkflowDefinition
 
 
+class WorkflowStepOutputWarning(BaseModel):
+    step_key: str
+    referenced_step_key: str
+
+
 class WorkflowValidationRead(BaseModel):
     valid: Literal[True] = True
     execution_order: list[str]
@@ -190,6 +195,7 @@ class WorkflowValidationRead(BaseModel):
     required_providers: list[str]
     required_tools: list[str]
     required_input_keys: list[str]
+    unavailable_step_outputs: list[WorkflowStepOutputWarning]
 
 
 class ProviderRead(BaseModel):

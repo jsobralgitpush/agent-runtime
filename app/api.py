@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 
 from app.config import get_settings
 from app.database import get_session
-from app.engine import ApprovalStateError, WorkflowEngine, workflow_run_input_keys
+from app.engine import ApprovalStateError, WorkflowEngine, inspect_workflow_references
 from app.metrics import METRICS_CONTENT_TYPE, refresh_queue_metrics, render_metrics
 from app.models import (
     RunRecoveryOutcome,
@@ -45,6 +45,7 @@ from app.schemas import (
     WorkflowRunRecoveryEventRead,
     WorkflowRunRecoveryEventSummary,
     WorkflowRunSummary,
+    WorkflowStepOutputWarning,
     WorkflowValidationRead,
 )
 from app.tools import ToolRegistry
@@ -122,15 +123,19 @@ def _validate_workflow_extensions(definition: WorkflowDefinition) -> tuple[list[
 
 def _workflow_validation_read(definition: WorkflowDefinition) -> WorkflowValidationRead:
     required_providers, required_tools = _validate_workflow_extensions(definition)
+    batches = definition.execution_batches()
+    input_keys, unavailable_outputs = inspect_workflow_references(batches)
     return WorkflowValidationRead(
         execution_order=[step.key for step in definition.execution_steps()],
-        execution_batches=[
-            [step.key for step in batch] for batch in definition.execution_batches()
-        ],
+        execution_batches=[[step.key for step in batch] for batch in batches],
         output_step=definition.output_step().key,
         required_providers=required_providers,
         required_tools=required_tools,
-        required_input_keys=workflow_run_input_keys(definition),
+        required_input_keys=input_keys,
+        unavailable_step_outputs=[
+            WorkflowStepOutputWarning(step_key=step_key, referenced_step_key=source_key)
+            for step_key, source_key in unavailable_outputs
+        ],
     )
 
 

@@ -3,7 +3,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -177,10 +177,8 @@ def resolve_references(
     return REFERENCE.sub(replace, value)
 
 
-def workflow_run_input_keys(definition: WorkflowDefinition) -> list[str]:
-    """Collect run input keys recognized by the resolver without resolving any values."""
-    keys: set[str] = set()
-    pending = [step.input for step in definition.steps]
+def _template_references(value: Any) -> Iterator[re.Match[str]]:
+    pending = [value]
     while pending:
         value = pending.pop()
         if isinstance(value, dict):
@@ -188,8 +186,28 @@ def workflow_run_input_keys(definition: WorkflowDefinition) -> list[str]:
         elif isinstance(value, list):
             pending.extend(value)
         elif isinstance(value, str):
-            keys.update(match[2] for match in REFERENCE.finditer(value) if match[1] == "input")
-    return sorted(keys)
+            yield from REFERENCE.finditer(value)
+
+
+def inspect_workflow_references(
+    batches: list[list[WorkflowStep]],
+) -> tuple[list[str], list[tuple[str, str]]]:
+    """Find required input keys and (consumer, source) pairs unavailable in a fresh run."""
+    input_keys: set[str] = set()
+    completed: set[str] = set()
+    unavailable: list[tuple[str, str]] = []
+    for batch in batches:
+        for step in batch:
+            missing: set[str] = set()
+            for match in _template_references(step.input):
+                namespace, key = match.groups()
+                if namespace == "input":
+                    input_keys.add(key)
+                elif namespace == "steps" and key not in completed:
+                    missing.add(key)
+            unavailable.extend((step.key, key) for key in sorted(missing))
+        completed.update(step.key for step in batch)
+    return sorted(input_keys), unavailable
 
 
 def _runtime_context(run: WorkflowRun, step: WorkflowStep) -> dict[str, str]:
