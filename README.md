@@ -434,6 +434,11 @@ interpolated text. Use these names to build a run form or construct the `inputs`
 with no run input references returns `[]`. This is a static list of names, not an input type schema
 or a check of values supplied by a particular run.
 
+Both routes also return `unavailable_step_outputs`: warnings with the consuming `step_key` and
+`referenced_step_key`. A warning means the referenced step is absent or does not finish in an
+earlier execution batch of a fresh run. Check for typos and declare a dependency where one step
+needs another's output. Warnings do not change the successful validation status or block creation.
+
 The OpenAI and Anthropic adapters classify transport failures, HTTP `408`, `409`, `425`, `429`, and
 `5xx` responses as transient. Other HTTP failures and invalid successful responses are permanent.
 Every configured fallback is still attempted, but the engine skips later step retries when the

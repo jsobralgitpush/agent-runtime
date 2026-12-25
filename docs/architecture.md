@@ -272,6 +272,12 @@ reference pattern as the runtime resolver. They report the sorted, unique keys i
 namespace; object property names and references to prior-step outputs or runtime context do not
 contribute. The scan does not resolve values or add enforcement at run creation.
 
+The same scan reports each step-output reference whose producer is missing or not in an earlier
+execution batch. Inputs in a parallel batch are resolved before its outputs become available, so
+peer references are reported even when the declaration order places the producer first. The
+warnings are deduplicated per consumer and ordered by batch, consumer position within that batch,
+then referenced key. Planning and execution are unchanged.
+
 LLM steps may declare an ordered fallback chain. The engine tries the primary provider followed by
 each fallback within the existing step timeout and retry boundary. Only the successful provider is
 persisted on `StepRun`; failed provider attempts emit structured logs without provider exception

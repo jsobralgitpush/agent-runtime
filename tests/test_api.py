@@ -267,6 +267,7 @@ async def test_workflow_validation_returns_execution_plan_without_persisting(
         "required_providers": ["fake"],
         "required_tools": ["uppercase"],
         "required_input_keys": ["language", "topic"],
+        "unavailable_step_outputs": [],
     }
     workflows = await client.get("/v1/workflows")
     assert workflows.json() == []
@@ -313,6 +314,58 @@ async def test_workflow_validation_returns_empty_input_manifest_without_referenc
     assert response.json()["required_input_keys"] == []
 
 
+async def test_workflow_validation_warns_about_unavailable_step_outputs(
+    client: AsyncClient,
+) -> None:
+    payload = {
+        "name": "Output references",
+        "definition": {
+            "max_parallel_steps": 2,
+            "steps": [
+                {"key": "start", "type": "llm"},
+                {
+                    "key": "left",
+                    "type": "tool",
+                    "tool": "echo",
+                    "depends_on": ["start"],
+                    "input": {
+                        "${steps.ignored.output}": [
+                            "${steps.right.output}",
+                            "Duplicate ${steps.right.output}; later ${steps.finish.output}",
+                            "${steps.start.output}",
+                            "${steps.left.output}",
+                            "${steps.typo.output}",
+                        ]
+                    },
+                },
+                {"key": "right", "type": "llm", "depends_on": ["start"]},
+                {
+                    "key": "finish",
+                    "type": "approval",
+                    "depends_on": ["left", "right"],
+                    "input": "${steps.right.output}",
+                },
+            ],
+        },
+    }
+    expected = [
+        {"step_key": "left", "referenced_step_key": key}
+        for key in ("finish", "left", "right", "typo")
+    ]
+
+    draft = await client.post("/v1/workflows/validate", json=payload)
+    assert draft.status_code == 200
+    assert draft.json()["valid"] is True
+    assert draft.json()["unavailable_step_outputs"] == expected
+    assert (await client.get("/v1/workflows")).json() == []
+
+    created = await client.post("/v1/workflows", json=payload)
+    assert created.status_code == 201
+    persisted = await client.post(f"/v1/workflows/{created.json()['id']}/validate")
+    assert persisted.status_code == 200
+    assert persisted.json() == draft.json()
+
+
 async def test_persisted_workflow_validation_is_read_only_for_archived_workflows(
     client: AsyncClient,
 ) -> None:
@@ -331,6 +384,7 @@ async def test_persisted_workflow_validation_is_read_only_for_archived_workflows
         "required_providers": ["fake"],
         "required_tools": ["uppercase"],
         "required_input_keys": ["topic"],
+        "unavailable_step_outputs": [],
     }
     persisted = await client.get(f"/v1/workflows/{workflow['id']}")
     assert persisted.status_code == 200
