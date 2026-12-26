@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -46,6 +47,7 @@ from app.schemas import (
     WorkflowRunRecoveryEventSummary,
     WorkflowRunSummary,
     WorkflowStepOutputWarning,
+    WorkflowValidationCreate,
     WorkflowValidationRead,
 )
 from app.tools import ToolRegistry
@@ -121,7 +123,10 @@ def _validate_workflow_extensions(definition: WorkflowDefinition) -> tuple[list[
     return sorted(requested_providers), sorted(requested_tools)
 
 
-def _workflow_validation_read(definition: WorkflowDefinition) -> WorkflowValidationRead:
+def _workflow_validation_read(
+    definition: WorkflowDefinition,
+    inputs: Mapping[str, object] | None = None,
+) -> WorkflowValidationRead:
     required_providers, required_tools = _validate_workflow_extensions(definition)
     batches = definition.execution_batches()
     input_keys, unavailable_outputs = inspect_workflow_references(batches)
@@ -136,6 +141,9 @@ def _workflow_validation_read(definition: WorkflowDefinition) -> WorkflowValidat
             WorkflowStepOutputWarning(step_key=step_key, referenced_step_key=source_key)
             for step_key, source_key in unavailable_outputs
         ],
+        missing_input_keys=(
+            [key for key in input_keys if key not in inputs] if inputs is not None else None
+        ),
     )
 
 
@@ -213,9 +221,13 @@ async def list_tools() -> list[ToolRead]:
     return [ToolRead(name=name) for name in registry.names()]
 
 
-@router.post("/workflows/validate", response_model=WorkflowValidationRead)
-async def validate_workflow(payload: WorkflowCreate) -> WorkflowValidationRead:
-    return _workflow_validation_read(payload.definition)
+@router.post(
+    "/workflows/validate",
+    response_model=WorkflowValidationRead,
+    response_model_exclude_none=True,
+)
+async def validate_workflow(payload: WorkflowValidationCreate) -> WorkflowValidationRead:
+    return _workflow_validation_read(payload.definition, payload.inputs)
 
 
 @router.post("/workflows", response_model=WorkflowRead, status_code=status.HTTP_201_CREATED)
@@ -497,15 +509,23 @@ async def get_workflow(workflow_id: str, session: Session) -> Workflow:
     return workflow
 
 
-@router.post("/workflows/{workflow_id}/validate", response_model=WorkflowValidationRead)
+@router.post(
+    "/workflows/{workflow_id}/validate",
+    response_model=WorkflowValidationRead,
+    response_model_exclude_none=True,
+)
 async def validate_persisted_workflow(
     workflow_id: str,
     session: Session,
+    payload: RunCreate | None = None,
 ) -> WorkflowValidationRead:
     workflow = await session.get(Workflow, workflow_id)
     if workflow is None:
         raise HTTPException(status_code=404, detail="Workflow not found")
-    return _workflow_validation_read(WorkflowDefinition.model_validate(workflow.definition))
+    return _workflow_validation_read(
+        WorkflowDefinition.model_validate(workflow.definition),
+        payload.inputs if payload is not None else None,
+    )
 
 
 @router.post("/workflows/{workflow_id}/archive", response_model=WorkflowRead)
