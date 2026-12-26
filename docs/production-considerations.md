@@ -209,7 +209,9 @@ The validation-only endpoint has the same registry scope and accepts the full wo
 payload. Apply the same authentication, rate limits, and payload limits as workflow creation even
 though it does not persist data or execute extensions. Its plan preview returns step keys and
 structural scheduling, and the input manifest exposes only referenced input key names. The
-response deliberately omits input values, prompt text, and extension configuration.
+response deliberately omits input values, prompt text, and extension configuration. Apply the
+same payload controls to proposed run inputs sent to either validation endpoint. Preflight
+checks key presence without persisting submitted values or echoing them in a successful response.
 Do not treat the preview as a duration estimate, provider health signal, worker-capacity promise, or
 authorization decision. The extension manifest similarly reports names, not health or credential
 availability beyond successful API-process preflight. Compare it with worker deployment manifests

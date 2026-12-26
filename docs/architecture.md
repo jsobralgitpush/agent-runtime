@@ -270,7 +270,10 @@ restore without creating lifecycle events. Its response and limitations match dr
 Both validation routes also derive `required_input_keys` from step input values using the same
 reference pattern as the runtime resolver. They report the sorted, unique keys in the `input`
 namespace; object property names and references to prior-step outputs or runtime context do not
-contribute. The scan does not resolve values or add enforcement at run creation.
+contribute. When clients submit a proposed inputs object, validation compares its keys to the
+same manifest and returns the missing names. Omitted inputs skip the comparison (for saved
+workflows, a request without a body skips it; an empty request object uses the run schema's empty
+inputs default). The scan does not resolve values or add enforcement at run creation.
 
 The same scan reports each step-output reference whose producer is missing or not in an earlier
 execution batch. Inputs in a parallel batch are resolved before its outputs become available, so

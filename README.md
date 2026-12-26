@@ -431,8 +431,15 @@ provider health check.
 Both validation routes return `required_input_keys`: sorted, unique top-level run input keys
 referenced by `${input.<key>}` in step input values, including nested lists, object values, and
 interpolated text. Use these names to build a run form or construct the `inputs` object. A workflow
-with no run input references returns `[]`. This is a static list of names, not an input type schema
-or a check of values supplied by a particular run.
+with no run input references returns `[]`. This is a static list of names, not an input type schema.
+
+To check a proposed run payload, include an `inputs` object alongside the draft definition or
+send `{"inputs": {...}}` to the saved-workflow validation route. The response adds
+`missing_input_keys` with the sorted required keys absent from that object, or `[]` when all are
+present. Use `"inputs": {}` to check an empty payload. Drafts without an input object and saved
+workflows validated without a body omit this field. This checks only key presence: `null` and
+other falsey values count as present, extra keys are allowed, and supplied values are not echoed.
+The result is advisory and does not start a run.
 
 Both routes also return `unavailable_step_outputs`: warnings with the consuming `step_key` and
 `referenced_step_key`. A warning means the referenced step is absent or does not finish in an

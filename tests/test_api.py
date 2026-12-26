@@ -393,6 +393,65 @@ async def test_persisted_workflow_validation_is_read_only_for_archived_workflows
     assert [event["action"] for event in events.json()] == ["archived"]
 
 
+@pytest.mark.parametrize(
+    ("inputs", "missing"),
+    [
+        ({}, ["allow", "locale", "topic"]),
+        ({"topic": None}, ["allow", "locale"]),
+        ({"topic": "not echoed", "locale": "", "allow": False, "extra": 1}, []),
+    ],
+)
+async def test_workflow_validation_checks_proposed_run_inputs_without_execution(
+    client: AsyncClient, inputs: dict[str, object], missing: list[str]
+) -> None:
+    payload = {
+        "name": "Input preflight",
+        "definition": {
+            "steps": [
+                {
+                    "key": "draft",
+                    "type": "llm",
+                    "input": "${input.topic} in ${input.locale}",
+                },
+                {"key": "review", "type": "approval", "input": "${input.allow}"},
+            ]
+        },
+    }
+    draft = await client.post("/v1/workflows/validate", json={**payload, "inputs": inputs})
+    assert draft.status_code == 200
+    assert draft.json()["valid"] is True
+    assert draft.json()["missing_input_keys"] == missing
+    assert "not echoed" not in draft.text
+    assert (await client.get("/v1/workflows")).json() == []
+
+    created = await client.post("/v1/workflows", json=payload)
+    assert created.status_code == 201
+    workflow_url = f"/v1/workflows/{created.json()['id']}"
+    assert (await client.post(f"{workflow_url}/archive")).status_code == 200
+    persisted = await client.post(f"{workflow_url}/validate", json={"inputs": inputs})
+    assert persisted.status_code == 200
+    assert persisted.json() == draft.json()
+    runs = await client.get(f"{workflow_url}/runs")
+    assert runs.status_code == 200
+    assert runs.json()["items"] == []
+
+
+async def test_workflow_validation_rejects_non_object_inputs(client: AsyncClient) -> None:
+    payload = {
+        "name": "Input preflight",
+        "definition": {"steps": [{"key": "draft", "type": "llm"}]},
+    }
+    draft = await client.post("/v1/workflows/validate", json={**payload, "inputs": []})
+    assert draft.status_code == 422
+
+    created = await client.post("/v1/workflows", json=payload)
+    assert created.status_code == 201
+    persisted = await client.post(
+        f"/v1/workflows/{created.json()['id']}/validate", json={"inputs": []}
+    )
+    assert persisted.status_code == 422
+
+
 async def test_persisted_workflow_validation_uses_current_extension_registry(
     client: AsyncClient,
 ) -> None:

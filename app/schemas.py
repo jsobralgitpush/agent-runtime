@@ -182,6 +182,10 @@ class WorkflowCreate(BaseModel):
     definition: WorkflowDefinition
 
 
+class WorkflowValidationCreate(WorkflowCreate):
+    inputs: dict[str, Any] | None = None
+
+
 class WorkflowStepOutputWarning(BaseModel):
     step_key: str
     referenced_step_key: str
@@ -196,6 +200,7 @@ class WorkflowValidationRead(BaseModel):
     required_tools: list[str]
     required_input_keys: list[str]
     unavailable_step_outputs: list[WorkflowStepOutputWarning]
+    missing_input_keys: list[str] | None = None
 
 
 class ProviderRead(BaseModel):
