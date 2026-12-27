@@ -46,6 +46,7 @@ from app.schemas import (
     WorkflowRunRecoveryEventRead,
     WorkflowRunRecoveryEventSummary,
     WorkflowRunSummary,
+    WorkflowRuntimeReferenceWarning,
     WorkflowStepOutputWarning,
     WorkflowValidationCreate,
     WorkflowValidationRead,
@@ -129,7 +130,8 @@ def _workflow_validation_read(
 ) -> WorkflowValidationRead:
     required_providers, required_tools = _validate_workflow_extensions(definition)
     batches = definition.execution_batches()
-    input_keys, unavailable_outputs = inspect_workflow_references(batches)
+    references = inspect_workflow_references(batches)
+    input_keys = references.required_input_keys
     return WorkflowValidationRead(
         execution_order=[step.key for step in definition.execution_steps()],
         execution_batches=[[step.key for step in batch] for batch in batches],
@@ -139,7 +141,11 @@ def _workflow_validation_read(
         required_input_keys=input_keys,
         unavailable_step_outputs=[
             WorkflowStepOutputWarning(step_key=step_key, referenced_step_key=source_key)
-            for step_key, source_key in unavailable_outputs
+            for step_key, source_key in references.unavailable_step_outputs
+        ],
+        unknown_runtime_references=[
+            WorkflowRuntimeReferenceWarning(step_key=step_key, runtime_key=runtime_key)
+            for step_key, runtime_key in references.unknown_runtime_references
         ],
         missing_input_keys=(
             [key for key in input_keys if key not in inputs] if inputs is not None else None

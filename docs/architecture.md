@@ -281,6 +281,12 @@ peer references are reported even when the declaration order places the producer
 warnings are deduplicated per consumer and ordered by batch, consumer position within that batch,
 then referenced key. Planning and execution are unchanged.
 
+The reference scan also reports unsupported keys in the `runtime` namespace. Validation and
+the execution context use the same key definitions, so reference diagnostics do not depend on
+concrete run or step values. Warnings are deduplicated per consumer and sorted by batch,
+consumer position, then runtime key. The parser still ignores object keys and text outside the
+recognized reference grammar.
+
 LLM steps may declare an ordered fallback chain. The engine tries the primary provider followed by
 each fallback within the existing step timeout and retry boundary. Only the successful provider is
 persisted on `StepRun`; failed provider attempts emit structured logs without provider exception

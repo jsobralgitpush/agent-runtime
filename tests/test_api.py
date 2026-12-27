@@ -268,6 +268,7 @@ async def test_workflow_validation_returns_execution_plan_without_persisting(
         "required_tools": ["uppercase"],
         "required_input_keys": ["language", "topic"],
         "unavailable_step_outputs": [],
+        "unknown_runtime_references": [],
     }
     workflows = await client.get("/v1/workflows")
     assert workflows.json() == []
@@ -366,6 +367,48 @@ async def test_workflow_validation_warns_about_unavailable_step_outputs(
     assert persisted.json() == draft.json()
 
 
+async def test_workflow_validation_warns_about_unknown_runtime_references(
+    client: AsyncClient,
+) -> None:
+    payload = {
+        "name": "Runtime reference preflight",
+        "definition": {
+            "steps": [
+                {
+                    "key": "draft",
+                    "type": "llm",
+                    "input": {
+                        "${runtime.ignored_key}": [
+                            "${runtime.run_id}",
+                            "${runtime.step_key}",
+                            "${runtime.operation_key}",
+                            "Private prompt ${runtime.runID} ${runtime.fake} ${runtime.runID}",
+                        ]
+                    },
+                },
+                {"key": "review", "type": "approval", "input": "${runtime.fake}"},
+            ]
+        },
+    }
+    draft = await client.post("/v1/workflows/validate", json=payload)
+    assert draft.status_code == 200
+    assert draft.json()["valid"] is True
+    assert draft.json()["unknown_runtime_references"] == [
+        {"step_key": "draft", "runtime_key": "fake"},
+        {"step_key": "draft", "runtime_key": "runID"},
+        {"step_key": "review", "runtime_key": "fake"},
+    ]
+    assert draft.json()["required_input_keys"] == []
+    assert "Private prompt" not in draft.text
+    assert (await client.get("/v1/workflows")).json() == []
+
+    created = await client.post("/v1/workflows", json=payload)
+    assert created.status_code == 201
+    persisted = await client.post(f"/v1/workflows/{created.json()['id']}/validate")
+    assert persisted.status_code == 200
+    assert persisted.json() == draft.json()
+
+
 async def test_persisted_workflow_validation_is_read_only_for_archived_workflows(
     client: AsyncClient,
 ) -> None:
@@ -385,6 +428,7 @@ async def test_persisted_workflow_validation_is_read_only_for_archived_workflows
         "required_tools": ["uppercase"],
         "required_input_keys": ["topic"],
         "unavailable_step_outputs": [],
+        "unknown_runtime_references": [],
     }
     persisted = await client.get(f"/v1/workflows/{workflow['id']}")
     assert persisted.status_code == 200
