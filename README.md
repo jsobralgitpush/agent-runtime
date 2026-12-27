@@ -446,6 +446,11 @@ Both routes also return `unavailable_step_outputs`: warnings with the consuming 
 earlier execution batch of a fresh run. Check for typos and declare a dependency where one step
 needs another's output. Warnings do not change the successful validation status or block creation.
 
+Both routes also return `unknown_runtime_references`, with the consuming `step_key` and unrecognized
+`runtime_key` for each warning. Only `${runtime.run_id}`, `${runtime.step_key}`, and
+`${runtime.operation_key}` are supplied by the engine. An empty list means no recognized template
+reference used an unknown runtime key. These warnings neither resolve values nor block creation.
+
 The OpenAI and Anthropic adapters classify transport failures, HTTP `408`, `409`, `425`, `429`, and
 `5xx` responses as transient. Other HTTP failures and invalid successful responses are permanent.
 Every configured fallback is still attempted, but the engine skips later step retries when the

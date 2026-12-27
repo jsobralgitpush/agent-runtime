@@ -4,9 +4,10 @@ import logging
 import re
 import time
 from collections.abc import Awaitable, Callable, Iterator
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
+from enum import StrEnum
 from typing import Any, Literal
 
 from opentelemetry import trace
@@ -29,6 +30,15 @@ from app.tools import ToolRegistry
 
 logger = logging.getLogger(__name__)
 REFERENCE = re.compile(r"\$\{(input|steps|runtime)\.([a-zA-Z0-9_-]+)(?:\.output)?\}")
+
+
+class _RuntimeReference(StrEnum):
+    run_id = "run_id"
+    step_key = "step_key"
+    operation_key = "operation_key"
+
+
+_RUNTIME_REFERENCE_KEYS = frozenset(reference.value for reference in _RuntimeReference)
 
 
 class WorkerLeaseLostError(RuntimeError):
@@ -189,32 +199,42 @@ def _template_references(value: Any) -> Iterator[re.Match[str]]:
             yield from REFERENCE.finditer(value)
 
 
-def inspect_workflow_references(
-    batches: list[list[WorkflowStep]],
-) -> tuple[list[str], list[tuple[str, str]]]:
-    """Find required input keys and (consumer, source) pairs unavailable in a fresh run."""
+@dataclass(frozen=True)
+class WorkflowReferenceInspection:
+    required_input_keys: list[str]
+    unavailable_step_outputs: list[tuple[str, str]]
+    unknown_runtime_references: list[tuple[str, str]]
+
+
+def inspect_workflow_references(batches: list[list[WorkflowStep]]) -> WorkflowReferenceInspection:
+    """Inspect template requirements and warnings without resolving runtime values."""
     input_keys: set[str] = set()
     completed: set[str] = set()
     unavailable: list[tuple[str, str]] = []
+    unknown_runtime: list[tuple[str, str]] = []
     for batch in batches:
         for step in batch:
             missing: set[str] = set()
+            unknown: set[str] = set()
             for match in _template_references(step.input):
                 namespace, key = match.groups()
                 if namespace == "input":
                     input_keys.add(key)
                 elif namespace == "steps" and key not in completed:
                     missing.add(key)
+                elif namespace == "runtime" and key not in _RUNTIME_REFERENCE_KEYS:
+                    unknown.add(key)
             unavailable.extend((step.key, key) for key in sorted(missing))
+            unknown_runtime.extend((step.key, key) for key in sorted(unknown))
         completed.update(step.key for step in batch)
-    return sorted(input_keys), unavailable
+    return WorkflowReferenceInspection(sorted(input_keys), unavailable, unknown_runtime)
 
 
 def _runtime_context(run: WorkflowRun, step: WorkflowStep) -> dict[str, str]:
     return {
-        "run_id": run.id,
-        "step_key": step.key,
-        "operation_key": f"{run.id}:{step.key}",
+        _RuntimeReference.run_id.value: run.id,
+        _RuntimeReference.step_key.value: step.key,
+        _RuntimeReference.operation_key.value: f"{run.id}:{step.key}",
     }
 
 

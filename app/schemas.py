@@ -191,6 +191,11 @@ class WorkflowStepOutputWarning(BaseModel):
     referenced_step_key: str
 
 
+class WorkflowRuntimeReferenceWarning(BaseModel):
+    step_key: str
+    runtime_key: str
+
+
 class WorkflowValidationRead(BaseModel):
     valid: Literal[True] = True
     execution_order: list[str]
@@ -200,6 +205,7 @@ class WorkflowValidationRead(BaseModel):
     required_tools: list[str]
     required_input_keys: list[str]
     unavailable_step_outputs: list[WorkflowStepOutputWarning]
+    unknown_runtime_references: list[WorkflowRuntimeReferenceWarning]
     missing_input_keys: list[str] | None = None
 
 
