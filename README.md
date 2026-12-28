@@ -387,6 +387,17 @@ when every case passes, `1` for expectation failures, and `2` for dataset, HTTP,
 errors. Cases run sequentially and create normal persisted runs; datasets are limited to 1,000 cases.
 Comparison is exact JSON equality, without model-based or fuzzy scoring.
 
+To find missing required inputs before starting evaluation, run:
+
+```bash
+uv run agent-evaluate <workflow-id> examples/uppercase-evaluation.jsonl --check-inputs
+```
+
+This mode fetches the saved workflow's input manifest once and checks every case without creating
+runs. The JSON report lists missing keys by case ID, not input values or expected outputs. Exit
+status `1` means at least one case is missing a key; `2` means the check could not run. It checks
+key presence only, not types, values, output expectations, or workflow execution.
+
 ## Quality checks
 
 ```bash

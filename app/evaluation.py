@@ -37,6 +37,24 @@ class EvaluationSummary(BaseModel):
     cases: list[EvaluationCaseResult]
 
 
+class EvaluationInputCheckResult(BaseModel):
+    id: str
+    missing_input_keys: list[str]
+
+
+class EvaluationInputCheckSummary(BaseModel):
+    workflow_id: str
+    required_input_keys: list[str]
+    total: int
+    passed: int
+    failed: int
+    cases: list[EvaluationInputCheckResult]
+
+
+class _WorkflowInputManifest(BaseModel):
+    required_input_keys: list[str]
+
+
 class _RunResponse(BaseModel):
     id: str
     status: RunStatus
@@ -68,6 +86,33 @@ def load_evaluation_dataset(path: Path) -> list[EvaluationCase]:
     if not cases:
         raise ValueError("Evaluation dataset must contain at least one case")
     return cases
+
+
+async def check_dataset_inputs(
+    client: httpx.AsyncClient,
+    workflow_id: str,
+    cases: Sequence[EvaluationCase],
+) -> EvaluationInputCheckSummary:
+    response = await client.post(f"/v1/workflows/{workflow_id}/validate")
+    response.raise_for_status()
+    manifest = _WorkflowInputManifest.model_validate(response.json())
+    required = sorted(set(manifest.required_input_keys))
+    results = [
+        EvaluationInputCheckResult(
+            id=case.id,
+            missing_input_keys=[key for key in required if key not in case.inputs],
+        )
+        for case in cases
+    ]
+    failed = sum(bool(result.missing_input_keys) for result in results)
+    return EvaluationInputCheckSummary(
+        workflow_id=workflow_id,
+        required_input_keys=required,
+        total=len(results),
+        passed=len(results) - failed,
+        failed=failed,
+        cases=results,
+    )
 
 
 async def evaluate_dataset(
@@ -128,10 +173,15 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("dataset", type=Path, help="Path to the JSONL evaluation dataset")
     parser.add_argument("--api-url", default="http://localhost:8000", help="Agent Runtime base URL")
     parser.add_argument(
+        "--check-inputs",
+        action="store_true",
+        help="Check required input keys without creating any workflow runs",
+    )
+    parser.add_argument(
         "--timeout-seconds",
         type=_positive_float,
         default=300.0,
-        help="HTTP timeout for each synchronous workflow run (default: 300)",
+        help="HTTP timeout for each request (default: 300)",
     )
     return parser
 
@@ -143,12 +193,16 @@ async def _run_cli(
     output: TextIO = sys.stdout,
 ) -> int:
     cases = load_evaluation_dataset(args.dataset)
+    summary: EvaluationSummary | EvaluationInputCheckSummary
     async with httpx.AsyncClient(
         base_url=args.api_url.rstrip("/"),
         timeout=args.timeout_seconds,
         transport=transport,
     ) as client:
-        summary = await evaluate_dataset(client, args.workflow_id, cases)
+        if args.check_inputs:
+            summary = await check_dataset_inputs(client, args.workflow_id, cases)
+        else:
+            summary = await evaluate_dataset(client, args.workflow_id, cases)
     print(summary.model_dump_json(indent=2), file=output)
     return 0 if summary.failed == 0 else 1
 

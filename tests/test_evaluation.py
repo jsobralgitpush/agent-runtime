@@ -119,6 +119,56 @@ async def test_cli_prints_json_and_returns_one_for_a_mismatch(tmp_path: Path) ->
     assert json.loads(output.getvalue())["failed"] == 1
 
 
+@pytest.mark.parametrize("include_missing_case", [True, False])
+async def test_cli_checks_input_keys_without_creating_runs(
+    tmp_path: Path, include_missing_case: bool
+) -> None:
+    dataset = tmp_path / "evaluation.jsonl"
+    cases = ['{"id":"complete","inputs":{"topic":null,"locale":false},"expected_output":"private"}']
+    if include_missing_case:
+        cases.append('{"id":"incomplete","inputs":{"extra":"private"},"expected_output":"private"}')
+    dataset.write_text("\n".join(cases), encoding="utf-8")
+    requests: list[tuple[str, str, bytes]] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append((request.method, request.url.path, request.content))
+        return httpx.Response(200, json={"required_input_keys": ["topic", "locale"]})
+
+    args = _parser().parse_args(["workflow-1", str(dataset), "--check-inputs"])
+    output = StringIO()
+    code = await _run_cli(args, transport=httpx.MockTransport(respond), output=output)
+
+    assert requests == [("POST", "/v1/workflows/workflow-1/validate", b"")]
+    assert code == int(include_missing_case)
+    expected_cases = [{"id": "complete", "missing_input_keys": []}]
+    if include_missing_case:
+        expected_cases.append({"id": "incomplete", "missing_input_keys": ["locale", "topic"]})
+    assert json.loads(output.getvalue()) == {
+        "workflow_id": "workflow-1",
+        "required_input_keys": ["locale", "topic"],
+        "total": len(cases),
+        "passed": 1,
+        "failed": int(include_missing_case),
+        "cases": expected_cases,
+    }
+    assert "private" not in output.getvalue()
+
+
+async def test_cli_does_not_run_cases_if_input_manifest_request_fails(tmp_path: Path) -> None:
+    dataset = tmp_path / "evaluation.jsonl"
+    dataset.write_text('{"id":"case-1","expected_output":null}\n', encoding="utf-8")
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/workflows/workflow-1/validate"
+        return httpx.Response(404)
+
+    args = _parser().parse_args(["workflow-1", str(dataset), "--check-inputs"])
+    output = StringIO()
+    with pytest.raises(httpx.HTTPStatusError):
+        await _run_cli(args, transport=httpx.MockTransport(respond), output=output)
+    assert output.getvalue() == ""
+
+
 def test_cli_returns_two_for_an_invalid_dataset(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
