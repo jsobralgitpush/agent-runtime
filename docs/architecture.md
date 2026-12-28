@@ -233,6 +233,11 @@ have a privileged execution path: each case creates the same durable run history
 budgets, and provider calls as any other API request. Cases execute sequentially to keep ordering and
 resource use predictable.
 
+With `--check-inputs`, the CLI validates the dataset format locally and requests the saved
+workflow's required-input manifest once. It compares top-level keys locally in dataset order
+instead of calling the run endpoint. The report contains case IDs and missing key names, not
+inputs or outputs; regular evaluation and its report are unchanged.
+
 ### Providers and tools
 
 The provider boundary returns a normalized `LLMResult`, preventing provider response shapes from leaking into the engine. The tool boundary is intentionally narrow: an async callable from JSON-compatible input to output. Registries use explicit allowlists, so workflow definitions cannot import arbitrary Python code.

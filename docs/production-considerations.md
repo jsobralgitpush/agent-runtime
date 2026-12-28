@@ -269,6 +269,10 @@ evaluations create new durable runs and can incur provider usage. The current ex
 appropriate for deterministic workflows; semantic, rubric, and model-based graders require a
 separate trust and cost policy.
 
+Use `--check-inputs` to check case inputs without creating durable runs. This mode contacts the
+validation endpoint but sends no case values. It checks key presence only and does not replace
+an actual evaluation.
+
 ### Provider reliability
 
 Ordered provider fallback plus OpenAI Responses and Anthropic Messages adapters are supported.
