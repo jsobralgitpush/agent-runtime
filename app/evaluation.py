@@ -173,6 +173,13 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("dataset", type=Path, help="Path to the JSONL evaluation dataset")
     parser.add_argument("--api-url", default="http://localhost:8000", help="Agent Runtime base URL")
     parser.add_argument(
+        "--case",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="Select an exact case ID; repeat to select multiple cases in dataset order",
+    )
+    parser.add_argument(
         "--check-inputs",
         action="store_true",
         help="Check required input keys without creating any workflow runs",
@@ -193,6 +200,12 @@ async def _run_cli(
     output: TextIO = sys.stdout,
 ) -> int:
     cases = load_evaluation_dataset(args.dataset)
+    if args.case:
+        selected = set(args.case)
+        unknown = sorted(selected - {case.id for case in cases})
+        if unknown:
+            raise ValueError(f"Unknown evaluation case IDs: {', '.join(map(repr, unknown))}")
+        cases = [case for case in cases if case.id in selected]
     summary: EvaluationSummary | EvaluationInputCheckSummary
     async with httpx.AsyncClient(
         base_url=args.api_url.rstrip("/"),

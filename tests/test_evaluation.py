@@ -169,17 +169,74 @@ async def test_cli_does_not_run_cases_if_input_manifest_request_fails(tmp_path: 
     assert output.getvalue() == ""
 
 
+@pytest.mark.parametrize("check_inputs", [False, True])
+async def test_cli_selects_cases_in_dataset_order(tmp_path: Path, check_inputs: bool) -> None:
+    dataset = tmp_path / "selected.jsonl"
+    dataset.write_text(
+        '{"id":"first","inputs":{"text":"one"},"expected_output":"one"}\n'
+        '{"id":"skip","expected_output":null}\n'
+        '{"id":"last","inputs":{"text":"two"},"expected_output":"two"}\n',
+        encoding="utf-8",
+    )
+    calls: list[tuple[str, bytes]] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        calls.append((request.url.path, request.content))
+        if request.url.path.endswith("/validate"):
+            return httpx.Response(200, json={"required_input_keys": ["text"]})
+        value = json.loads(request.content)["inputs"]["text"]
+        return httpx.Response(201, json={"id": value, "status": "completed", "output": value})
+
+    argv = ["workflow-1", str(dataset), "--case", "last", "--case", "first", "--case", "last"]
+    if check_inputs:
+        argv.append("--check-inputs")
+    output = StringIO()
+    code = await _run_cli(
+        _parser().parse_args(argv), transport=httpx.MockTransport(respond), output=output
+    )
+
+    assert code == 0
+    report = json.loads(output.getvalue())
+    assert report["total"] == 2
+    assert [case["id"] for case in report["cases"]] == ["first", "last"]
+    if check_inputs:
+        assert calls == [("/v1/workflows/workflow-1/validate", b"")]
+    else:
+        assert [(path, json.loads(body)) for path, body in calls] == [
+            ("/v1/workflows/workflow-1/runs", {"inputs": {"text": "one"}}),
+            ("/v1/workflows/workflow-1/runs", {"inputs": {"text": "two"}}),
+        ]
+
+
+async def test_cli_rejects_unknown_case_ids_before_contacting_api(tmp_path: Path) -> None:
+    dataset = tmp_path / "selected.jsonl"
+    dataset.write_text('{"id":"known","expected_output":null}\n', encoding="utf-8")
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        pytest.fail(f"Unexpected request to {request.url.path}")
+
+    args = _parser().parse_args(
+        ["workflow-1", str(dataset), "--case", "known", "--case", "Known", "--case", "absent"]
+    )
+    output = StringIO()
+    with pytest.raises(ValueError, match="Unknown evaluation case IDs: 'Known', 'absent'"):
+        await _run_cli(args, transport=httpx.MockTransport(respond), output=output)
+    assert output.getvalue() == ""
+
+
 def test_cli_returns_two_for_an_invalid_dataset(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     dataset = tmp_path / "invalid.jsonl"
-    dataset.write_text("not-json\n", encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["agent-evaluate", "workflow-1", str(dataset)])
+    dataset.write_text('{"id":"selected","expected_output":null}\nnot-json\n', encoding="utf-8")
+    monkeypatch.setattr(
+        sys, "argv", ["agent-evaluate", "workflow-1", str(dataset), "--case", "selected"]
+    )
 
     with pytest.raises(SystemExit) as raised:
         main()
 
     assert raised.value.code == 2
-    assert "Invalid evaluation case on line 1" in capsys.readouterr().err
+    assert "Invalid evaluation case on line 2" in capsys.readouterr().err

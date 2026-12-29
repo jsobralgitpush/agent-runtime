@@ -238,6 +238,9 @@ workflow's required-input manifest once. It compares top-level keys locally in d
 instead of calling the run endpoint. The report contains case IDs and missing key names, not
 inputs or outputs; regular evaluation and its report are unchanged.
 
+Both modes support exact case selection after full local dataset validation and before any
+HTTP request. Selection preserves file order and runs or checks each selected case once.
+
 ### Providers and tools
 
 The provider boundary returns a normalized `LLMResult`, preventing provider response shapes from leaking into the engine. The tool boundary is intentionally narrow: an async callable from JSON-compatible input to output. Registries use explicit allowlists, so workflow definitions cannot import arbitrary Python code.

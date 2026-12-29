@@ -398,6 +398,12 @@ runs. The JSON report lists missing keys by case ID, not input values or expecte
 status `1` means at least one case is missing a key; `2` means the check could not run. It checks
 key presence only, not types, values, output expectations, or workflow execution.
 
+Use `--case ID` to rerun or check only a specific case. Repeat the option to select multiple
+case IDs; for example, `--case uppercase-hello --case uppercase-runtime`. IDs are exact and
+case-sensitive. Repeated IDs are included once, and reports follow dataset order. The entire
+file is still validated; unknown IDs exit with status `2` before any API request. Without
+`--case`, the command still processes the full dataset.
+
 ## Quality checks
 
 ```bash
