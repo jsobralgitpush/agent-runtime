@@ -387,6 +387,11 @@ when every case passes, `1` for expectation failures, and `2` for dataset, HTTP,
 errors. Cases run sequentially and create normal persisted runs; datasets are limited to 1,000 cases.
 Comparison is exact JSON equality, without model-based or fuzzy scoring.
 
+Use `--redact-report` to omit expected outputs, actual outputs, and error messages from the
+evaluation JSON on stdout. The report still includes the workflow ID, totals, case IDs, run IDs,
+and pass/fail results, and exit codes are unchanged. This does not redact stderr, API storage,
+or server logs; use non-sensitive case IDs. It does not change the `--check-inputs` report.
+
 To find missing required inputs before starting evaluation, run:
 
 ```bash

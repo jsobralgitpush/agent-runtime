@@ -241,6 +241,10 @@ inputs or outputs; regular evaluation and its report are unchanged.
 Both modes support exact case selection after full local dataset validation and before any
 HTTP request. Selection preserves file order and runs or checks each selected case once.
 
+The optional redacted evaluation report applies an allowlist at serialization time, after
+scoring. It retains IDs, aggregate counts, and per-case pass/fail results, but never includes
+expected or actual outputs or run error messages. Run creation and scoring are unchanged.
+
 ### Providers and tools
 
 The provider boundary returns a normalized `LLMResult`, preventing provider response shapes from leaking into the engine. The tool boundary is intentionally narrow: an async callable from JSON-compatible input to output. Registries use explicit allowlists, so workflow definitions cannot import arbitrary Python code.

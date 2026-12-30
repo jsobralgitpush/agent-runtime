@@ -185,6 +185,11 @@ def _parser() -> argparse.ArgumentParser:
         help="Check required input keys without creating any workflow runs",
     )
     parser.add_argument(
+        "--redact-report",
+        action="store_true",
+        help="Omit output values and error messages from the JSON evaluation report",
+    )
+    parser.add_argument(
         "--timeout-seconds",
         type=_positive_float,
         default=300.0,
@@ -216,7 +221,21 @@ async def _run_cli(
             summary = await check_dataset_inputs(client, args.workflow_id, cases)
         else:
             summary = await evaluate_dataset(client, args.workflow_id, cases)
-    print(summary.model_dump_json(indent=2), file=output)
+    if args.redact_report and isinstance(summary, EvaluationSummary):
+        # Explicitly include only the report fields intended for sharing.
+        report = summary.model_dump_json(
+            indent=2,
+            include={
+                "workflow_id": True,
+                "total": True,
+                "passed": True,
+                "failed": True,
+                "cases": {"__all__": {"id", "passed", "run_id"}},
+            },
+        )
+    else:
+        report = summary.model_dump_json(indent=2)
+    print(report, file=output)
     return 0 if summary.failed == 0 else 1
 
 

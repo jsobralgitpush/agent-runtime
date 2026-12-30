@@ -269,6 +269,10 @@ evaluations create new durable runs and can incur provider usage. The current ex
 appropriate for deterministic workflows; semantic, rubric, and model-based graders require a
 separate trust and cost policy.
 
+Use `--redact-report` when publishing evaluation JSON without case output values or failure
+messages. Identifiers remain visible, diagnostics on stderr are not scrubbed, and normal runs
+are persisted as before. This option is not a substitute for access control or data retention.
+
 Use `--check-inputs` to check case inputs without creating durable runs. This mode contacts the
 validation endpoint but sends no case values. It checks key presence only and does not replace
 an actual evaluation.
