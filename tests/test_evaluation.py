@@ -119,6 +119,64 @@ async def test_cli_prints_json_and_returns_one_for_a_mismatch(tmp_path: Path) ->
     assert json.loads(output.getvalue())["failed"] == 1
 
 
+@pytest.mark.parametrize("redact_report", [False, True])
+async def test_cli_can_redact_output_values_and_run_errors(
+    tmp_path: Path, redact_report: bool
+) -> None:
+    dataset = tmp_path / "evaluation.jsonl"
+    dataset.write_text(
+        '{"id":"matching","inputs":{"fail":false},"expected_output":{"value":"private match"}}\n'
+        '{"id":"failed","inputs":{"fail":true},"expected_output":"private expected"}\n',
+        encoding="utf-8",
+    )
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if json.loads(request.content)["inputs"]["fail"]:
+            return httpx.Response(
+                201,
+                json={"id": "run-2", "status": "failed", "error": "private error"},
+            )
+        return httpx.Response(
+            201,
+            json={"id": "run-1", "status": "completed", "output": {"value": "private match"}},
+        )
+
+    argv = ["workflow-1", str(dataset)]
+    if redact_report:
+        argv.append("--redact-report")
+    output = StringIO()
+    code = await _run_cli(
+        _parser().parse_args(argv), transport=httpx.MockTransport(respond), output=output
+    )
+
+    assert code == 1
+    report = json.loads(output.getvalue())
+    cases = report.pop("cases")
+    assert report == {"workflow_id": "workflow-1", "total": 2, "passed": 1, "failed": 1}
+    public_cases = [
+        {"id": "matching", "passed": True, "run_id": "run-1"},
+        {"id": "failed", "passed": False, "run_id": "run-2"},
+    ]
+    if redact_report:
+        assert cases == public_cases
+        assert "private" not in output.getvalue()
+    else:
+        assert cases == [
+            {
+                **public_cases[0],
+                "expected_output": {"value": "private match"},
+                "actual_output": {"value": "private match"},
+                "error": None,
+            },
+            {
+                **public_cases[1],
+                "expected_output": "private expected",
+                "actual_output": None,
+                "error": "private error",
+            },
+        ]
+
+
 @pytest.mark.parametrize("include_missing_case", [True, False])
 async def test_cli_checks_input_keys_without_creating_runs(
     tmp_path: Path, include_missing_case: bool
@@ -134,7 +192,7 @@ async def test_cli_checks_input_keys_without_creating_runs(
         requests.append((request.method, request.url.path, request.content))
         return httpx.Response(200, json={"required_input_keys": ["topic", "locale"]})
 
-    args = _parser().parse_args(["workflow-1", str(dataset), "--check-inputs"])
+    args = _parser().parse_args(["workflow-1", str(dataset), "--check-inputs", "--redact-report"])
     output = StringIO()
     code = await _run_cli(args, transport=httpx.MockTransport(respond), output=output)
 
