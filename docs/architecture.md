@@ -241,6 +241,10 @@ inputs or outputs; regular evaluation and its report are unchanged.
 Both modes support exact case selection after full local dataset validation and before any
 HTTP request. Selection preserves file order and runs or checks each selected case once.
 
+Normal evaluation can stop after the first scored case failure with `--fail-fast`. It reports
+the partial results and the number of selected cases that were not started. This does not
+roll back attempted runs or change how transport and API errors are handled.
+
 The optional redacted evaluation report applies an allowlist at serialization time, after
 scoring. It retains IDs, aggregate counts, and per-case pass/fail results, but never includes
 expected or actual outputs or run error messages. Run creation and scoring are unchanged.

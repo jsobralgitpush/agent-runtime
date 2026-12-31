@@ -119,6 +119,70 @@ async def test_cli_prints_json_and_returns_one_for_a_mismatch(tmp_path: Path) ->
     assert json.loads(output.getvalue())["failed"] == 1
 
 
+@pytest.mark.parametrize("outcome", ["mismatch", "failed", "all-pass"])
+async def test_cli_fail_fast_reports_only_attempted_cases(tmp_path: Path, outcome: str) -> None:
+    dataset = tmp_path / "evaluation.jsonl"
+    dataset.write_text(
+        "".join(
+            json.dumps({"id": key, "inputs": {"text": key}, "expected_output": key}) + "\n"
+            for key in ("exclude", "first", "second", "third")
+        ),
+        encoding="utf-8",
+    )
+    calls: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        key = json.loads(request.content)["inputs"]["text"]
+        calls.append(key)
+        run = {"id": f"run-{key}", "status": "completed", "output": key}
+        if key == "second" and outcome == "mismatch":
+            run["output"] = "not expected"
+        elif key == "second" and outcome == "failed":
+            run["status"] = "failed"
+        return httpx.Response(201, json=run)
+
+    args = _parser().parse_args(
+        [
+            "workflow-1",
+            str(dataset),
+            "--fail-fast",
+            "--redact-report",
+            "--case",
+            "third",
+            "--case",
+            "second",
+            "--case",
+            "first",
+        ]
+    )
+    output = StringIO()
+    code = await _run_cli(args, transport=httpx.MockTransport(respond), output=output)
+
+    failed = outcome != "all-pass"
+    expected = ["first", "second"] if failed else ["first", "second", "third"]
+    assert code == int(failed)
+    assert calls == expected
+    assert json.loads(output.getvalue()) == {
+        "workflow_id": "workflow-1",
+        "total": len(expected),
+        "passed": len(expected) - int(failed),
+        "failed": int(failed),
+        "skipped": int(failed),
+        "cases": [
+            {"id": key, "passed": not (key == "second" and failed), "run_id": f"run-{key}"}
+            for key in expected
+        ],
+    }
+
+
+def test_fail_fast_cannot_be_combined_with_input_check(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit) as raised:
+        _parser().parse_args(
+            ["workflow-1", str(tmp_path / "evaluation.jsonl"), "--check-inputs", "--fail-fast"]
+        )
+    assert raised.value.code == 2
+
+
 @pytest.mark.parametrize("redact_report", [False, True])
 async def test_cli_can_redact_output_values_and_run_errors(
     tmp_path: Path, redact_report: bool
