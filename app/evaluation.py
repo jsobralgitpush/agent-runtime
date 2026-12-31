@@ -35,6 +35,7 @@ class EvaluationSummary(BaseModel):
     passed: int
     failed: int
     cases: list[EvaluationCaseResult]
+    skipped: int | None = None
 
 
 class EvaluationInputCheckResult(BaseModel):
@@ -119,6 +120,8 @@ async def evaluate_dataset(
     client: httpx.AsyncClient,
     workflow_id: str,
     cases: Sequence[EvaluationCase],
+    *,
+    fail_fast: bool = False,
 ) -> EvaluationSummary:
     results: list[EvaluationCaseResult] = []
     for case in cases:
@@ -147,6 +150,8 @@ async def evaluate_dataset(
                 error=error,
             )
         )
+        if fail_fast and not passed:
+            break
 
     passed_count = sum(result.passed for result in results)
     return EvaluationSummary(
@@ -155,6 +160,7 @@ async def evaluate_dataset(
         passed=passed_count,
         failed=len(results) - passed_count,
         cases=results,
+        skipped=len(cases) - len(results) if fail_fast else None,
     )
 
 
@@ -179,10 +185,16 @@ def _parser() -> argparse.ArgumentParser:
         metavar="ID",
         help="Select an exact case ID; repeat to select multiple cases in dataset order",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--check-inputs",
         action="store_true",
         help="Check required input keys without creating any workflow runs",
+    )
+    mode.add_argument(
+        "--fail-fast",
+        action="store_true",
+        help="Stop after the first failed evaluation case and report skipped cases",
     )
     parser.add_argument(
         "--redact-report",
@@ -220,21 +232,26 @@ async def _run_cli(
         if args.check_inputs:
             summary = await check_dataset_inputs(client, args.workflow_id, cases)
         else:
-            summary = await evaluate_dataset(client, args.workflow_id, cases)
+            summary = await evaluate_dataset(
+                client, args.workflow_id, cases, fail_fast=args.fail_fast
+            )
+    exclude = None if args.fail_fast else {"skipped"}
     if args.redact_report and isinstance(summary, EvaluationSummary):
         # Explicitly include only the report fields intended for sharing.
         report = summary.model_dump_json(
             indent=2,
+            exclude=exclude,
             include={
                 "workflow_id": True,
                 "total": True,
                 "passed": True,
                 "failed": True,
+                "skipped": True,
                 "cases": {"__all__": {"id", "passed", "run_id"}},
             },
         )
     else:
-        report = summary.model_dump_json(indent=2)
+        report = summary.model_dump_json(indent=2, exclude=exclude)
     print(report, file=output)
     return 0 if summary.failed == 0 else 1
 

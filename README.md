@@ -407,7 +407,13 @@ Use `--case ID` to rerun or check only a specific case. Repeat the option to sel
 case IDs; for example, `--case uppercase-hello --case uppercase-runtime`. IDs are exact and
 case-sensitive. Repeated IDs are included once, and reports follow dataset order. The entire
 file is still validated; unknown IDs exit with status `2` before any API request. Without
-`--case`, the command still processes the full dataset.
+`--case`, all cases are selected.
+
+Use `--fail-fast` to stop normal evaluation after the first case that does not pass. The JSON
+report includes the attempted cases (including the failure) and adds `skipped`, the number of
+selected cases that were not attempted. `total` still counts only attempted cases. Exit codes
+are unchanged, and HTTP or dataset errors still exit with status `2`. This option works with
+`--case` and `--redact-report`, but not with `--check-inputs`.
 
 ## Quality checks
 
