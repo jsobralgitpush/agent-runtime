@@ -744,8 +744,9 @@ async def test_workflow_lifecycle_events_filter_by_reason_presence(
     }
     assert invalid.status_code == 422
 
-    created_from = datetime(2026, 1, 1, tzinfo=UTC)
-    created_before = datetime(2027, 1, 1, tzinfo=UTC)
+    now = datetime.now(UTC)
+    created_from = now - timedelta(days=1)
+    created_before = now + timedelta(days=1)
     async with TestSession() as session:
         direct_with_reason = await list_workflow_lifecycle_events(
             workflow["id"],

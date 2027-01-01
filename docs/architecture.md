@@ -233,6 +233,10 @@ have a privileged execution path: each case creates the same durable run history
 budgets, and provider calls as any other API request. Cases execute sequentially to keep ordering and
 resource use predictable.
 
+Datasets can explicitly expect a failed run for negative cases. The evaluator matches the
+persisted run status and exact JSON output; it does not match error strings or convert API
+failures into passing cases. Existing cases still expect a completed run unless specified.
+
 With `--check-inputs`, the CLI validates the dataset format locally and requests the saved
 workflow's required-input manifest once. It compares top-level keys locally in dataset order
 instead of calling the run endpoint. The report contains case IDs and missing key names, not
