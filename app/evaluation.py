@@ -4,7 +4,7 @@ import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any, Literal, TextIO
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
@@ -18,6 +18,7 @@ class EvaluationCase(BaseModel):
     id: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$")
     inputs: dict[str, Any] = Field(default_factory=dict)
     expected_output: Any
+    expected_status: Literal["completed", "failed"] = "completed"
 
 
 class EvaluationCaseResult(BaseModel):
@@ -131,15 +132,15 @@ async def evaluate_dataset(
         )
         response.raise_for_status()
         run = _RunResponse.model_validate(response.json())
-        passed = run.status == RunStatus.completed and _canonical_json(
-            run.output
-        ) == _canonical_json(case.expected_output)
-        if passed:
-            error = None
-        elif run.status != RunStatus.completed:
-            error = run.error or f"Run finished with status {run.status.value}"
-        else:
+        error = None
+        if run.status != case.expected_status:
+            if case.expected_status == "completed":
+                error = run.error or f"Run finished with status {run.status.value}"
+            else:
+                error = f"Expected run status {case.expected_status}, got {run.status.value}"
+        elif _canonical_json(run.output) != _canonical_json(case.expected_output):
             error = "Output did not exactly match expected_output"
+        passed = error is None
         results.append(
             EvaluationCaseResult(
                 id=case.id,

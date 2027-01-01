@@ -387,6 +387,16 @@ when every case passes, `1` for expectation failures, and `2` for dataset, HTTP,
 errors. Cases run sequentially and create normal persisted runs; datasets are limited to 1,000 cases.
 Comparison is exact JSON equality, without model-based or fuzzy scoring.
 
+Cases expect a `completed` run by default. To assert a failure, add
+`"expected_status":"failed"` and supply the expected output (typically `null`):
+
+```json
+{"id":"uppercase-rejects-number","inputs":{"text":42},"expected_status":"failed","expected_output":null}
+```
+
+Both the status and output must match. This does not assert the failure reason or treat HTTP
+errors as expected workflow failures.
+
 Use `--redact-report` to omit expected outputs, actual outputs, and error messages from the
 evaluation JSON on stdout. The report still includes the workflow ID, totals, case IDs, run IDs,
 and pass/fail results, and exit codes are unchanged. This does not redact stderr, API storage,

@@ -94,6 +94,52 @@ async def test_evaluate_dataset_reports_exact_matches_and_failures() -> None:
     assert summary.cases[1].error == "Output did not exactly match expected_output"
 
 
+async def test_evaluate_dataset_can_expect_failed_runs(
+    tmp_path: Path, client: httpx.AsyncClient
+) -> None:
+    created = await client.post(
+        "/v1/workflows",
+        json={
+            "name": "Uppercase input validation",
+            "definition": {
+                "steps": [
+                    {"key": "upper", "type": "tool", "tool": "uppercase", "input": "${input.text}"}
+                ]
+            },
+        },
+    )
+    assert created.status_code == 201
+    dataset = tmp_path / "negative.jsonl"
+    dataset.write_text(
+        '{"id":"expected-failure","inputs":{"text":1},'
+        '"expected_status":"failed","expected_output":null}\n'
+        '{"id":"unexpected-success","inputs":{"text":"hi"},'
+        '"expected_status":"failed","expected_output":"HI"}\n'
+        '{"id":"wrong-output","inputs":{"text":1},'
+        '"expected_status":"failed","expected_output":"HI"}\n',
+        encoding="utf-8",
+    )
+
+    summary = await evaluate_dataset(client, created.json()["id"], load_evaluation_dataset(dataset))
+
+    assert (summary.total, summary.passed, summary.failed) == (3, 1, 2)
+    assert [case.error for case in summary.cases] == [
+        None,
+        "Expected run status failed, got completed",
+        "Output did not exactly match expected_output",
+    ]
+
+
+def test_evaluation_dataset_rejects_nonterminal_expected_status(tmp_path: Path) -> None:
+    dataset = tmp_path / "negative.jsonl"
+    dataset.write_text(
+        '{"id":"case","expected_status":"waiting","expected_output":null}\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match=r"Invalid evaluation case on line 1:.*\nexpected_status"):
+        load_evaluation_dataset(dataset)
+
+
 async def test_cli_prints_json_and_returns_one_for_a_mismatch(tmp_path: Path) -> None:
     dataset = tmp_path / "evaluation.jsonl"
     dataset.write_text(
