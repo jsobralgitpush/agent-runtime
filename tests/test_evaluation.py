@@ -112,22 +112,61 @@ async def test_evaluate_dataset_can_expect_failed_runs(
     dataset = tmp_path / "negative.jsonl"
     dataset.write_text(
         '{"id":"expected-failure","inputs":{"text":1},'
-        '"expected_status":"failed","expected_output":null}\n'
+        '"expected_status":"failed","expected_output":null,'
+        '"expected_error_contains":"uppercase expects a string"}\n'
         '{"id":"unexpected-success","inputs":{"text":"hi"},'
         '"expected_status":"failed","expected_output":"HI"}\n'
         '{"id":"wrong-output","inputs":{"text":1},'
-        '"expected_status":"failed","expected_output":"HI"}\n',
+        '"expected_status":"failed","expected_output":"HI"}\n'
+        '{"id":"wrong-error","inputs":{"text":1},'
+        '"expected_status":"failed","expected_output":null,'
+        '"expected_error_contains":"Uppercase expects a string"}\n',
         encoding="utf-8",
     )
 
     summary = await evaluate_dataset(client, created.json()["id"], load_evaluation_dataset(dataset))
 
-    assert (summary.total, summary.passed, summary.failed) == (3, 1, 2)
+    assert (summary.total, summary.passed, summary.failed) == (4, 1, 3)
     assert [case.error for case in summary.cases] == [
         None,
         "Expected run status failed, got completed",
         "Output did not exactly match expected_output",
+        "Run error did not contain expected_error_contains",
     ]
+
+
+async def test_expected_error_does_not_match_missing_error() -> None:
+    def respond(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(201, json={"id": "run-1", "status": "failed"})
+
+    case = EvaluationCase(
+        id="negative",
+        expected_status="failed",
+        expected_output=None,
+        expected_error_contains="missing input",
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(respond), base_url="http://runtime.test"
+    ) as client:
+        summary = await evaluate_dataset(client, "workflow-1", [case])
+    assert summary.failed == 1
+    assert summary.cases[0].error == "Run error did not contain expected_error_contains"
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"expected_error_contains": "not allowed for completed"},
+        {"expected_status": "failed", "expected_error_contains": ""},
+    ],
+)
+def test_dataset_rejects_invalid_error_expectations(tmp_path: Path, fields: dict[str, str]) -> None:
+    dataset = tmp_path / "invalid-error.jsonl"
+    dataset.write_text(
+        json.dumps({"id": "case", "expected_output": None, **fields}), encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="Invalid evaluation case on line 1"):
+        load_evaluation_dataset(dataset)
 
 
 def test_evaluation_dataset_rejects_nonterminal_expected_status(tmp_path: Path) -> None:

@@ -234,8 +234,10 @@ budgets, and provider calls as any other API request. Cases execute sequentially
 resource use predictable.
 
 Datasets can explicitly expect a failed run for negative cases. The evaluator matches the
-persisted run status and exact JSON output; it does not match error strings or convert API
-failures into passing cases. Existing cases still expect a completed run unless specified.
+persisted run status and exact JSON output. Negative cases can additionally assert a literal
+substring of the persisted run error, with a generic report message on mismatch. This relies
+on the selected error wording; transport and API failures are never scored as cases. Existing
+cases still expect a completed run unless specified.
 
 With `--check-inputs`, the CLI validates the dataset format locally and requests the saved
 workflow's required-input manifest once. It compares top-level keys locally in dataset order

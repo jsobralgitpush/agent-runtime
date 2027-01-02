@@ -4,10 +4,10 @@ import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Literal, TextIO
+from typing import Any, Literal, Self, TextIO
 
 import httpx
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from app.models import RunStatus
 
@@ -19,6 +19,13 @@ class EvaluationCase(BaseModel):
     inputs: dict[str, Any] = Field(default_factory=dict)
     expected_output: Any
     expected_status: Literal["completed", "failed"] = "completed"
+    expected_error_contains: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def validate_error_expectation(self) -> Self:
+        if self.expected_error_contains is not None and self.expected_status != "failed":
+            raise ValueError("expected_error_contains requires expected_status='failed'")
+        return self
 
 
 class EvaluationCaseResult(BaseModel):
@@ -140,6 +147,10 @@ async def evaluate_dataset(
                 error = f"Expected run status {case.expected_status}, got {run.status.value}"
         elif _canonical_json(run.output) != _canonical_json(case.expected_output):
             error = "Output did not exactly match expected_output"
+        elif case.expected_error_contains is not None and (
+            run.error is None or case.expected_error_contains not in run.error
+        ):
+            error = "Run error did not contain expected_error_contains"
         passed = error is None
         results.append(
             EvaluationCaseResult(
