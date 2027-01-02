@@ -394,8 +394,10 @@ Cases expect a `completed` run by default. To assert a failure, add
 {"id":"uppercase-rejects-number","inputs":{"text":42},"expected_status":"failed","expected_output":null}
 ```
 
-Both the status and output must match. This does not assert the failure reason or treat HTTP
-errors as expected workflow failures.
+Both the status and output must match. To check the reason as well, add a non-empty
+`"expected_error_contains":"uppercase expects a string"`. This is a case-sensitive literal
+substring of the persisted run error, not a regular expression. It is only allowed with
+`expected_status: "failed"`. HTTP and transport errors are still evaluation errors.
 
 Use `--redact-report` to omit expected outputs, actual outputs, and error messages from the
 evaluation JSON on stdout. The report still includes the workflow ID, totals, case IDs, run IDs,
